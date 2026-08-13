@@ -1,0 +1,378 @@
+{
+  "leads": [
+    {
+      "id": 1786539194209,
+      "createdAt": "2026-08-12T12:53:14.209Z",
+      "customer": "test 2",
+      "phone": "5995995999",
+      "source": "Marketing Direct (Test)",
+      "value": 25000,
+      "status": "Hot",
+      "nextAction": "Follow up",
+      "stage": "New"
+    },
+    {
+      "id": 1786536385110,
+      "createdAt": "2026-08-12T12:06:25.110Z",
+      "customer": "test lead",
+      "phone": "410-5595559",
+      "source": "marketing direct (Test)",
+      "value": 99999,
+      "status": "Scheduled",
+      "nextAction": "Follow up",
+      "stage": "New"
+    }
+  ],
+  "jobs": [
+    {
+      "id": 1786565522929,
+      "createdAt": "2026-08-12T20:12:02.929Z",
+      "estimateId": 1786537230949,
+      "customer": "test 4",
+      "phone": "410-5995999",
+      "email": "test@test.com",
+      "address": "",
+      "type": "test 1",
+      "scope": "TEST SCOPE OF WORK",
+      "materials": "test work 1, test work 2, test work 3",
+      "value": 3190,
+      "status": "Scheduled",
+      "crew": "Crew A",
+      "nextMilestone": "Schedule site work",
+      "scheduledDate": "",
+      "completionDate": "",
+      "notes": "test description 3"
+    },
+    {
+      "id": 1786565495028,
+      "createdAt": "2026-08-12T20:11:35.028Z",
+      "estimateId": 1786539267890,
+      "customer": "Test 2",
+      "phone": "5995995999",
+      "email": "test2@test.com",
+      "address": "",
+      "type": "test project 2",
+      "scope": "test scope 2",
+      "materials": "roof, siding",
+      "value": 13345,
+      "status": "Scheduled",
+      "crew": "Crew A",
+      "nextMilestone": "Schedule site work",
+      "scheduledDate": "",
+      "completionDate": "",
+      "notes": "notes test 2-2"
+    },
+    {
+      "id": 1786537765060,
+      "createdAt": "2026-08-12T12:29:25.060Z",
+      "customer": "test 2",
+      "type": "roofing and siding",
+      "value": 19999,
+      "status": "Scheduled",
+      "crew": "a team test",
+      "nextMilestone": "Site review needed",
+      "phone": "410-5995999",
+      "email": "test@test.com",
+      "address": "test address",
+      "scope": "test scope of work 1 test",
+      "materials": "test materials",
+      "scheduledDate": "2026-08-18",
+      "completionDate": "2026-08-20",
+      "notes": "test"
+    }
+  ],
+  "estimates": [
+    {
+      "id": 1786566570933,
+      "createdAt": "2026-08-12T20:29:30.933Z",
+      "customer": "test 2",
+      "phone": "5995995999",
+      "email": "blevine@minoritycr.com",
+      "project": "test project 2",
+      "scope": "test scope",
+      "validUntil": "2026-08-20",
+      "notes": "",
+      "lineItems": [
+        {
+          "description": "roof",
+          "quantity": 1,
+          "unitPrice": 10000
+        }
+      ],
+      "subtotal": 10000,
+      "discount": 0,
+      "taxRate": 6,
+      "tax": 600,
+      "total": 10600,
+      "status": "Sent"
+    },
+    {
+      "id": 1786537230949,
+      "createdAt": "2026-08-12T12:20:30.949Z",
+      "customer": "test",
+      "phone": "410-5995999",
+      "email": "test@test.com",
+      "project": "test 1",
+      "scope": "TEST SCOPE OF WORK",
+      "validUntil": "2026-08-12",
+      "notes": "test description 3",
+      "lineItems": [
+        {
+          "description": "test work 1",
+          "quantity": 2,
+          "unitPrice": 500
+        },
+        {
+          "description": "test work 2",
+          "quantity": 2,
+          "unitPrice": 490
+        },
+        {
+          "description": "test work 3",
+          "quantity": 2,
+          "unitPrice": 520
+        }
+      ],
+      "subtotal": 3020,
+      "discount": 10,
+      "taxRate": 6,
+      "tax": 180.6,
+      "total": 3190.6,
+      "status": "Awaiting approval"
+    }
+  ],
+  "customers": [
+    {
+      "id": 1786536220568,
+      "createdAt": "2026-08-12T12:03:40.568Z",
+      "name": "test",
+      "phone": "4105559999",
+      "email": "test@test.com",
+      "address": "test",
+      "notes": "test customer",
+      "status": "Active"
+    }
+  ],
+  "auditLog": [
+    {
+      "id": 1786566584467.6458,
+      "createdAt": "2026-08-12T20:29:44.467Z",
+      "username": "admin",
+      "role": "administrator",
+      "action": "updated",
+      "recordType": "estimate",
+      "recordId": 1786566570933,
+      "recordName": "test project 2"
+    },
+    {
+      "id": 1786566570933.2314,
+      "createdAt": "2026-08-12T20:29:30.933Z",
+      "username": "admin",
+      "role": "administrator",
+      "action": "created",
+      "recordType": "estimate",
+      "recordId": 1786566570933,
+      "recordName": "test project 2"
+    },
+    {
+      "id": 1786566524879.258,
+      "createdAt": "2026-08-12T20:28:44.879Z",
+      "username": "admin",
+      "role": "administrator",
+      "action": "updated",
+      "recordType": "estimate",
+      "recordId": 1786537230949,
+      "recordName": "test 1"
+    },
+    {
+      "id": 1786566241507.8938,
+      "createdAt": "2026-08-12T20:24:01.507Z",
+      "username": "Anton",
+      "role": "administrator",
+      "action": "deleted",
+      "recordType": "job",
+      "recordId": 1786565591897,
+      "recordName": "Test 2"
+    },
+    {
+      "id": 1786566232599.9302,
+      "createdAt": "2026-08-12T20:23:52.599Z",
+      "username": "Anton",
+      "role": "administrator",
+      "action": "deleted",
+      "recordType": "job",
+      "recordId": 1786565790822,
+      "recordName": "Test 2"
+    },
+    {
+      "id": 1786566069431.9377,
+      "createdAt": "2026-08-12T20:21:09.431Z",
+      "username": "admin",
+      "role": "administrator",
+      "action": "deleted",
+      "recordType": "estimate",
+      "recordId": 1786539267890,
+      "recordName": "test project 2"
+    },
+    {
+      "id": 1786566055838.9958,
+      "createdAt": "2026-08-12T20:20:55.838Z",
+      "username": "admin",
+      "role": "administrator",
+      "action": "deleted",
+      "recordType": "lead",
+      "recordId": 1786547508730,
+      "recordName": "test 3"
+    },
+    {
+      "id": 1786565790822.276,
+      "createdAt": "2026-08-12T20:16:30.822Z",
+      "username": "admin",
+      "role": "administrator",
+      "action": "converted estimate to job",
+      "recordType": "job",
+      "recordId": 1786565790822,
+      "recordName": "Test 2"
+    },
+    {
+      "id": 1786565591897.8674,
+      "createdAt": "2026-08-12T20:13:11.897Z",
+      "username": "Anton",
+      "role": "administrator",
+      "action": "converted estimate to job",
+      "recordType": "job",
+      "recordId": 1786565591897,
+      "recordName": "Test 2"
+    },
+    {
+      "id": 1786565534551.4417,
+      "createdAt": "2026-08-12T20:12:14.551Z",
+      "username": "admin",
+      "role": "administrator",
+      "action": "updated",
+      "recordType": "job",
+      "recordId": 1786565522929,
+      "recordName": "test 4"
+    },
+    {
+      "id": 1786565522929.9648,
+      "createdAt": "2026-08-12T20:12:02.929Z",
+      "username": "admin",
+      "role": "administrator",
+      "action": "converted estimate to job",
+      "recordType": "job",
+      "recordId": 1786565522929,
+      "recordName": "test"
+    },
+    {
+      "id": 1786565505510.314,
+      "createdAt": "2026-08-12T20:11:45.510Z",
+      "username": "admin",
+      "role": "administrator",
+      "action": "updated",
+      "recordType": "job",
+      "recordId": 1786565495028,
+      "recordName": "Test 2"
+    },
+    {
+      "id": 1786565495028.6418,
+      "createdAt": "2026-08-12T20:11:35.028Z",
+      "username": "admin",
+      "role": "administrator",
+      "action": "converted estimate to job",
+      "recordType": "job",
+      "recordId": 1786565495028,
+      "recordName": "Test 2"
+    },
+    {
+      "id": 1786547595939.0476,
+      "createdAt": "2026-08-12T15:13:15.939Z",
+      "username": "admin",
+      "role": "administrator",
+      "action": "updated",
+      "recordType": "estimate",
+      "recordId": 1786539267890,
+      "recordName": "test project 2"
+    },
+    {
+      "id": 1786547563492.5083,
+      "createdAt": "2026-08-12T15:12:43.492Z",
+      "username": "admin",
+      "role": "administrator",
+      "action": "updated",
+      "recordType": "job",
+      "recordId": 1786537765060,
+      "recordName": "test 2"
+    },
+    {
+      "id": 1786547522029.7842,
+      "createdAt": "2026-08-12T15:12:02.029Z",
+      "username": "admin",
+      "role": "administrator",
+      "action": "updated",
+      "recordType": "lead",
+      "recordId": 1786536385110,
+      "recordName": "test lead"
+    },
+    {
+      "id": 1786547508730.5068,
+      "createdAt": "2026-08-12T15:11:48.730Z",
+      "username": "admin",
+      "role": "administrator",
+      "action": "created",
+      "recordType": "lead",
+      "recordId": 1786547508730,
+      "recordName": "test 3"
+    },
+    {
+      "id": 1786539267890.181,
+      "createdAt": "2026-08-12T12:54:27.890Z",
+      "username": "Anton",
+      "role": "administrator",
+      "action": "created",
+      "recordType": "estimate",
+      "recordId": 1786539267890,
+      "recordName": "test project 2"
+    },
+    {
+      "id": 1786539194209.093,
+      "createdAt": "2026-08-12T12:53:14.209Z",
+      "username": "Anton",
+      "role": "administrator",
+      "action": "created",
+      "recordType": "lead",
+      "recordId": 1786539194209,
+      "recordName": "test 2"
+    },
+    {
+      "id": 1786539163345.0264,
+      "createdAt": "2026-08-12T12:52:43.345Z",
+      "username": "Anton",
+      "role": "administrator",
+      "action": "updated",
+      "recordType": "lead",
+      "recordId": 1786536385110,
+      "recordName": "test lead"
+    },
+    {
+      "id": 1786539133345.2502,
+      "createdAt": "2026-08-12T12:52:13.345Z",
+      "username": "Anton",
+      "role": "administrator",
+      "action": "updated",
+      "recordType": "estimate",
+      "recordId": 1786537230949,
+      "recordName": "test 1"
+    },
+    {
+      "id": 1786538931618.143,
+      "createdAt": "2026-08-12T12:48:51.618Z",
+      "username": "Anton",
+      "role": "administrator",
+      "action": "updated",
+      "recordType": "lead",
+      "recordId": 1786536385110,
+      "recordName": "test lead"
+    }
+  ]
+}

@@ -1,0 +1,454 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { createApp } = require('../server');
+
+async function login(port) {
+  const response = await fetch(`http://127.0.0.1:${port}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'admin', password: 'the password' })
+  });
+  return response.headers.get('set-cookie').split(';')[0];
+}
+
+async function loginAsViewer(port) {
+  const response = await fetch(`http://127.0.0.1:${port}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'viewer', password: 'view only' })
+  });
+  return response.headers.get('set-cookie').split(';')[0];
+}
+
+async function loginAsAnton(port) {
+  const response = await fetch(`http://127.0.0.1:${port}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'Anton', password: '423martin' })
+  });
+  return response.headers.get('set-cookie').split(';')[0];
+}
+
+test('GET /api/overview returns overview data', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const response = await fetch(`http://127.0.0.1:${port}/api/overview`, { headers: { Cookie: await login(port) } });
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.ok(body.totalLeads >= 0);
+    assert.ok(body.bookedJobs >= 0);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('POST /api/leads creates a new lead', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await login(port);
+    const response = await fetch(`http://127.0.0.1:${port}/api/leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        customer: 'New Test Customer',
+        phone: '(210) 555-1001',
+        source: 'Website',
+        value: 4000,
+        status: 'Qualified',
+        nextAction: 'Follow up tomorrow',
+        stage: 'New'
+      })
+    });
+
+    const body = await response.json();
+    assert.equal(response.status, 201);
+    assert.equal(body.customer, 'New Test Customer');
+    assert.equal(body.value, 4000);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('POST /api/estimates calculates a detailed estimate', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await login(port);
+    const response = await fetch(`http://127.0.0.1:${port}/api/estimates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        customer: 'Estimate Customer',
+        project: 'Full roof replacement',
+        lineItems: [
+          { description: 'Shingles', quantity: 20, unitPrice: 125 },
+          { description: 'Underlayment', quantity: 1, unitPrice: 450 }
+        ],
+        discount: 100,
+        taxRate: 6
+      })
+    });
+
+    const body = await response.json();
+    assert.equal(response.status, 201);
+    assert.equal(body.subtotal, 2950);
+    assert.equal(body.tax, 171);
+    assert.equal(body.total, 3021);
+    assert.equal(body.lineItems.length, 2);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('GET /api/reports filters records by an inclusive date range', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await login(port);
+    const create = (path, body) => fetch(`http://127.0.0.1:${port}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify(body)
+    });
+
+    await create('/api/leads', { customer: 'In range', value: 5000, createdAt: '2026-08-10T12:00:00.000Z' });
+    await create('/api/leads', { customer: 'Out of range', value: 9000, createdAt: '2026-08-01T12:00:00.000Z' });
+    await create('/api/jobs', { customer: 'In range job', value: 3000, createdAt: '2026-08-10T15:00:00.000Z' });
+    await create('/api/estimates', { customer: 'In range estimate', createdAt: '2026-08-10T16:00:00.000Z', lineItems: [{ description: 'Roof', quantity: 1, unitPrice: 4000 }] });
+
+    const response = await fetch(`http://127.0.0.1:${port}/api/reports?from=2026-08-10&to=2026-08-10`, { headers: { Cookie: cookie } });
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.leads, 1);
+    assert.equal(body.jobs, 1);
+    assert.equal(body.estimates, 1);
+    assert.equal(body.pipelineValue, 5000);
+    assert.equal(body.jobRevenue, 3000);
+    assert.equal(body.estimateValue, 4000);
+    assert.equal(body.leadBreakdown.New.count, 1);
+    assert.equal(body.jobBreakdown.Scheduled.count, 1);
+    assert.equal(body.estimateBreakdown.Draft.count, 1);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('customers can be added and edited', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await login(port);
+    const createResponse = await fetch(`http://127.0.0.1:${port}/api/customers`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ name: 'Jane Customer', phone: '555-0100', status: 'Active' })
+    });
+    const created = await createResponse.json();
+    assert.equal(createResponse.status, 201);
+    assert.equal(created.name, 'Jane Customer');
+
+    const updateResponse = await fetch(`http://127.0.0.1:${port}/api/customers/${created.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ name: 'Jane Updated', email: 'jane@example.com', status: 'Past customer' })
+    });
+    const updated = await updateResponse.json();
+    assert.equal(updateResponse.status, 200);
+    assert.equal(updated.name, 'Jane Updated');
+    assert.equal(updated.email, 'jane@example.com');
+    assert.equal(updated.status, 'Past customer');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('leads can be edited', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await login(port);
+    const createResponse = await fetch(`http://127.0.0.1:${port}/api/leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ customer: 'Original Lead', phone: '555-0100', value: 4000 })
+    });
+    const created = await createResponse.json();
+    const updateResponse = await fetch(`http://127.0.0.1:${port}/api/leads/${created.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ customer: 'Updated Lead', status: 'Qualified', value: 6500 })
+    });
+    const updated = await updateResponse.json();
+
+    assert.equal(updateResponse.status, 200);
+    assert.equal(updated.customer, 'Updated Lead');
+    assert.equal(updated.status, 'Qualified');
+    assert.equal(updated.value, 6500);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('jobs can be edited', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await login(port);
+    const createResponse = await fetch(`http://127.0.0.1:${port}/api/jobs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ customer: 'Original Job', type: 'Roof', value: 4000, address: '123 Main St', scope: 'Replace shingles' })
+    });
+    const created = await createResponse.json();
+    const updateResponse = await fetch(`http://127.0.0.1:${port}/api/jobs/${created.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ customer: 'Updated Job', status: 'Completed', value: 6500, crew: 'Team B' })
+    });
+    const updated = await updateResponse.json();
+
+    assert.equal(updateResponse.status, 200);
+    assert.equal(updated.customer, 'Updated Job');
+    assert.equal(updated.status, 'Completed');
+    assert.equal(updated.value, 6500);
+    assert.equal(updated.crew, 'Team B');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('estimates can be edited and recalculate totals', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await login(port);
+    const createResponse = await fetch(`http://127.0.0.1:${port}/api/estimates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ customer: 'Original Estimate', project: 'Roof', lineItems: [{ description: 'Shingles', quantity: 1, unitPrice: 400 }] })
+    });
+    const created = await createResponse.json();
+    const updateResponse = await fetch(`http://127.0.0.1:${port}/api/estimates/${created.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ customer: 'Updated Estimate', lineItems: [{ description: 'Premium shingles', quantity: 2, unitPrice: 600 }], taxRate: 5 })
+    });
+    const updated = await updateResponse.json();
+
+    assert.equal(updateResponse.status, 200);
+    assert.equal(updated.customer, 'Updated Estimate');
+    assert.equal(updated.subtotal, 1200);
+    assert.equal(updated.tax, 60);
+    assert.equal(updated.total, 1260);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('viewer accounts can read but cannot write', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await loginAsViewer(port);
+    const meResponse = await fetch(`http://127.0.0.1:${port}/api/auth/me`, { headers: { Cookie: cookie } });
+    const me = await meResponse.json();
+    const readResponse = await fetch(`http://127.0.0.1:${port}/api/leads`, { headers: { Cookie: cookie } });
+    const writeResponse = await fetch(`http://127.0.0.1:${port}/api/leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ customer: 'Blocked Lead' })
+    });
+
+    assert.equal(me.role, 'viewer');
+    assert.equal(readResponse.status, 200);
+    assert.equal(writeResponse.status, 403);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('Anton has administrator privileges', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await loginAsAnton(port);
+    const meResponse = await fetch(`http://127.0.0.1:${port}/api/auth/me`, { headers: { Cookie: cookie } });
+    const me = await meResponse.json();
+    const writeResponse = await fetch(`http://127.0.0.1:${port}/api/leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ customer: 'Anton Lead' })
+    });
+
+    assert.equal(me.username, 'Anton');
+    assert.equal(me.role, 'administrator');
+    assert.equal(writeResponse.status, 201);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('reports include the user activity audit trail', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await loginAsAnton(port);
+    const response = await fetch(`http://127.0.0.1:${port}/api/estimates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ customer: 'Audit Customer', project: 'Audit Estimate', lineItems: [{ description: 'Work', quantity: 1, unitPrice: 100 }] })
+    });
+    assert.equal(response.status, 201);
+
+    const reportResponse = await fetch(`http://127.0.0.1:${port}/api/reports`, { headers: { Cookie: cookie } });
+    const report = await reportResponse.json();
+    const event = report.activity.find((item) => item.recordType === 'estimate' && item.recordName === 'Audit Estimate');
+
+    assert.ok(event);
+    assert.equal(event.username, 'Anton');
+    assert.equal(event.action, 'created');
+    assert.equal(report.userActivity.Anton, 1);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('estimates can be converted into jobs', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await loginAsAnton(port);
+    const estimateResponse = await fetch(`http://127.0.0.1:${port}/api/estimates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        customer: 'Workflow Customer',
+        project: 'Roof replacement',
+        scope: 'Full replacement',
+        lineItems: [{ description: 'Architectural shingles', quantity: 1, unitPrice: 7500 }]
+      })
+    });
+    const estimate = await estimateResponse.json();
+    const conversionResponse = await fetch(`http://127.0.0.1:${port}/api/estimates/${estimate.id}/convert-to-job`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ address: '123 Main St', crew: 'Team A' })
+    });
+    const job = await conversionResponse.json();
+
+    assert.equal(conversionResponse.status, 201);
+    assert.equal(job.customer, 'Workflow Customer');
+    assert.equal(job.type, 'Roof replacement');
+    assert.equal(job.scope, 'Full replacement');
+    assert.equal(job.value, 7500);
+    assert.equal(job.estimateId, estimate.id);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('jobs can be deleted by administrators', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await loginAsAnton(port);
+    const createResponse = await fetch(`http://127.0.0.1:${port}/api/jobs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ customer: 'Delete Me', type: 'Roof', value: 1000 })
+    });
+    const job = await createResponse.json();
+    const deleteResponse = await fetch(`http://127.0.0.1:${port}/api/jobs/${job.id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie }
+    });
+    const jobsResponse = await fetch(`http://127.0.0.1:${port}/api/jobs`, { headers: { Cookie: cookie } });
+    const jobs = await jobsResponse.json();
+
+    assert.equal(deleteResponse.status, 200);
+    assert.equal(jobs.some((item) => item.id === job.id), false);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('customers and estimates can be deleted by administrators', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await loginAsAnton(port);
+    const customerResponse = await fetch(`http://127.0.0.1:${port}/api/customers`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ name: 'Delete Customer' })
+    });
+    const customer = await customerResponse.json();
+    const estimateResponse = await fetch(`http://127.0.0.1:${port}/api/estimates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ customer: 'Delete Customer', project: 'Delete Estimate', lineItems: [{ description: 'Work', quantity: 1, unitPrice: 100 }] })
+    });
+    const estimate = await estimateResponse.json();
+    const customerDelete = await fetch(`http://127.0.0.1:${port}/api/customers/${customer.id}`, { method: 'DELETE', headers: { Cookie: cookie } });
+    const estimateDelete = await fetch(`http://127.0.0.1:${port}/api/estimates/${estimate.id}`, { method: 'DELETE', headers: { Cookie: cookie } });
+
+    assert.equal(customerDelete.status, 200);
+    assert.equal(estimateDelete.status, 200);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('leads can be deleted by administrators', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await loginAsAnton(port);
+    const createResponse = await fetch(`http://127.0.0.1:${port}/api/leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ customer: 'Delete Lead', value: 1000 })
+    });
+    const lead = await createResponse.json();
+    const deleteResponse = await fetch(`http://127.0.0.1:${port}/api/leads/${lead.id}`, { method: 'DELETE', headers: { Cookie: cookie } });
+
+    assert.equal(deleteResponse.status, 200);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
