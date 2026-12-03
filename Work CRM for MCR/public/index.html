@@ -134,14 +134,21 @@
                 <option>Scheduled</option>
               </select>
               <input name="nextAction" placeholder="Next action" />
-              <input name="stage" list="pipeline-stages" placeholder="Pipeline stage" value="New" />
-              <datalist id="pipeline-stages">
-                <option value="New"></option>
-                <option value="Hot"></option>
-                <option value="Booking requested"></option>
-                <option value="Booking confirmed"></option>
-                <option value="Service sold"></option>
-              </datalist>
+              <select name="stage" aria-label="Pipeline stage">
+                <option>New Lead</option>
+                <option>Followed Up by Nate</option>
+                <option>Unqualified</option>
+                <option>Inspection Scheduled</option>
+                <option>Inspection Complete</option>
+                <option>Estimate Sent</option>
+                <option>Estimate is Needed</option>
+                <option>Estimate Follow-Up Needed</option>
+                <option>Estimate Follow-Up Complete</option>
+                <option>Insurance Inspection Needed</option>
+                <option>Insurance Inspection Follow-Up Needed</option>
+                <option>Lost</option>
+                <option>Won</option>
+              </select>
               <button class="primary-btn lead-form-submit" type="submit">Save lead</button>
             </form>
           </div>

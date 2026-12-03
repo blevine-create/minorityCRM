@@ -422,6 +422,27 @@ function loadUsers() {
   ];
 }
 
+const LEAD_PIPELINE_STAGES = [
+  'New Lead',
+  'Followed Up by Nate',
+  'Unqualified',
+  'Inspection Scheduled',
+  'Inspection Complete',
+  'Estimate Sent',
+  'Estimate is Needed',
+  'Estimate Follow-Up Needed',
+  'Estimate Follow-Up Complete',
+  'Insurance Inspection Needed',
+  'Insurance Inspection Follow-Up Needed',
+  'Lost',
+  'Won'
+];
+
+function normalizeLeadStage(value) {
+  const normalized = String(value || '').trim().toLowerCase();
+  return LEAD_PIPELINE_STAGES.find((stage) => stage.toLowerCase() === normalized) || 'New Lead';
+}
+
 function normalizeAssignedUsers(value, users) {
   const configuredUsers = new Map(users.map((user) => [user.username.trim().toLowerCase(), user.username.trim()]));
   const requestedUsers = Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
@@ -561,7 +582,7 @@ function createApp(options = {}) {
       value: Number(req.body.value || 0),
       status: req.body.status || 'New',
       nextAction: req.body.nextAction || 'Follow up',
-      stage: req.body.stage || 'New'
+      stage: normalizeLeadStage(req.body.stage)
     };
 
     state.leads.unshift(lead);
@@ -581,7 +602,7 @@ function createApp(options = {}) {
       value: Number(req.body.value || 0),
       status: req.body.status || 'New',
       nextAction: req.body.nextAction || 'Follow up',
-      stage: req.body.stage || lead.stage || 'New'
+      stage: normalizeLeadStage(req.body.stage || lead.stage)
     });
     addAuditEvent(state, req.user, 'updated', 'lead', lead);
     await storage.save();
@@ -812,4 +833,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { buildEstimate, createApp, getOverview, getReport, isWithinDateRange, loadState, defaultState, importWorkbookCustomers };
+module.exports = { buildEstimate, createApp, getOverview, getReport, isWithinDateRange, loadState, defaultState, importWorkbookCustomers, LEAD_PIPELINE_STAGES, normalizeLeadStage };

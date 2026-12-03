@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
-const { createApp } = require('../server');
+const { createApp, normalizeLeadStage, LEAD_PIPELINE_STAGES } = require('../server');
 
 async function login(port) {
   const response = await fetch(`http://127.0.0.1:${port}/api/auth/login`, {
@@ -46,6 +46,13 @@ test('GET /api/overview returns overview data', async () => {
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('lead stages are restricted to the approved pipeline list', async () => {
+  assert.equal(LEAD_PIPELINE_STAGES.length, 13);
+  assert.equal(normalizeLeadStage('estimate is needed'), 'Estimate is Needed');
+  assert.equal(normalizeLeadStage('Unknown stage'), 'New Lead');
+  assert.equal(normalizeLeadStage('Lost'), 'Lost');
 });
 
 test('POST /api/leads creates a new lead', async () => {

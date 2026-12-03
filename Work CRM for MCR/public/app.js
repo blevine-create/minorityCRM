@@ -88,22 +88,52 @@ function renderLeads(leads, targetId = 'leads') {
     .join('');
 }
 
+const LEAD_PIPELINE_STAGES = [
+  'New Lead',
+  'Followed Up by Nate',
+  'Unqualified',
+  'Inspection Scheduled',
+  'Inspection Complete',
+  'Estimate Sent',
+  'Estimate is Needed',
+  'Estimate Follow-Up Needed',
+  'Estimate Follow-Up Complete',
+  'Insurance Inspection Needed',
+  'Insurance Inspection Follow-Up Needed',
+  'Lost',
+  'Won'
+];
+
+function normalizeLeadStage(value) {
+  const normalized = String(value || '').trim().toLowerCase();
+  return LEAD_PIPELINE_STAGES.find((stage) => stage.toLowerCase() === normalized)
+    || 'New Lead';
+}
+
 function renderPipeline() {
   const search = document.getElementById('pipeline-search').value.trim().toLowerCase();
   const sort = document.getElementById('pipeline-sort').value;
   const stages = [
-    { key: 'new', label: 'New Leads' },
-    { key: 'hot', label: 'Hot Leads' },
-    { key: 'booking requested', label: 'Booking Requested' },
-    { key: 'booking confirmed', label: 'Booking Confirmed' },
-    { key: 'service sold', label: 'Service(s) Sold' }
+    { key: 'new lead', label: 'New Lead' },
+    { key: 'followed up by nate', label: 'Followed Up by Nate' },
+    { key: 'unqualified', label: 'Unqualified' },
+    { key: 'inspection scheduled', label: 'Inspection Scheduled' },
+    { key: 'inspection complete', label: 'Inspection Complete' },
+    { key: 'estimate sent', label: 'Estimate Sent' },
+    { key: 'estimate is needed', label: 'Estimate is Needed' },
+    { key: 'estimate follow-up needed', label: 'Estimate Follow-Up Needed' },
+    { key: 'estimate follow-up complete', label: 'Estimate Follow-Up Complete' },
+    { key: 'insurance inspection needed', label: 'Insurance Inspection Needed' },
+    { key: 'insurance inspection follow-up needed', label: 'Insurance Inspection Follow-Up Needed' },
+    { key: 'lost', label: 'Lost' },
+    { key: 'won', label: 'Won' }
   ];
   const groups = new Map(stages.map((stage) => [stage.key, { ...stage, leads: [] }]));
 
   pipelineLeads.forEach((lead) => {
     if (![lead.customer, lead.phone, lead.source, lead.status, lead.nextAction, lead.stage]
       .some((value) => String(value || '').toLowerCase().includes(search))) return;
-    const stage = String(lead.stage || '').trim() || 'New';
+    const stage = normalizeLeadStage(lead.stage);
     const key = stage.toLowerCase();
     if (!groups.has(key)) groups.set(key, { key, label: stage, leads: [] });
     groups.get(key).leads.push(lead);
@@ -640,6 +670,7 @@ async function runReport() {
 async function handleLeadSubmit(form, endpoint = '/api/leads') {
   const formData = new FormData(form);
   const payload = Object.fromEntries(formData.entries());
+  payload.stage = normalizeLeadStage(payload.stage);
 
   const leadId = form.dataset.leadId;
   const response = await fetch(leadId ? `/api/leads/${leadId}` : endpoint, {
@@ -671,7 +702,7 @@ async function editLead(leadId) {
     form.elements[field].value = lead[field] ?? '';
   });
   form.elements.nextAction.value = lead.nextAction || 'Follow up';
-  form.elements.stage.value = lead.stage || 'New';
+  form.elements.stage.value = normalizeLeadStage(lead.stage);
   document.getElementById('lead-form-full').scrollIntoView({ behavior: 'smooth', block: 'start' });
   document.querySelector('#leads-panel .lead-form-title').textContent = 'Edit lead';
   document.querySelector('#leads-panel .lead-form-submit').textContent = 'Update lead';
