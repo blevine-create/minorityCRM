@@ -424,6 +424,22 @@
               <h3>Customers</h3>
               <span>Account directory</span>
             </div>
+            <div class="customer-toolbar">
+              <input id="customer-search" type="search" placeholder="Search name, phone, email, address, or notes" aria-label="Search customers" />
+              <select id="customer-status-filter" aria-label="Filter by opportunity status"><option value="">All statuses</option></select>
+              <select id="customer-stage-filter" aria-label="Filter by opportunity stage"><option value="">All stages</option></select>
+              <select id="customer-assignee-filter" aria-label="Filter by assignee"><option value="">All assignees</option></select>
+              <select id="customer-month-filter" aria-label="Filter by source month"><option value="">All months</option></select>
+              <select id="customer-sort" aria-label="Sort customers">
+                <option value="name-asc">Name A-Z</option>
+                <option value="name-desc">Name Z-A</option>
+                <option value="value-desc">Highest opportunity</option>
+                <option value="value-asc">Lowest opportunity</option>
+                <option value="month-desc">Newest source month</option>
+              </select>
+              <button class="secondary-btn" id="clear-customer-filters" type="button">Clear filters</button>
+            </div>
+            <div class="customer-results-meta" id="customer-results-meta">0 customers</div>
             <div id="customers" class="customer-grid"></div>
           </div>
           <div class="panel form-panel">

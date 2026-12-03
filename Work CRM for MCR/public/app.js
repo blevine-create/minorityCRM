@@ -205,7 +205,13 @@ function renderEstimates(estimates, targetId = 'estimates') {
         </div>
       `
     )
-    .join('');
+    .join('') || '<p class="pipeline-empty">No customers match the current filters.</p>';
+}
+
+function renderCustomers(customers) {
+  allCustomers = Array.isArray(customers) ? customers : [];
+  populateCustomerFilters(allCustomers);
+  applyCustomerFilters();
 }
 
 function renderEstimateOverview(estimates) {
@@ -393,7 +399,81 @@ async function deleteCustomer(customerId) {
   setActiveTab('customers');
 }
 
-function renderCustomers(customers) {
+let allCustomers = [];
+
+const monthOrder = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+function uniqueCustomerValues(customers, field) {
+  return [...new Set(customers.map((customer) => String(customer[field] || '').trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b));
+}
+
+function populateCustomerFilters(customers) {
+  const filters = {
+    'customer-status-filter': uniqueCustomerValues(customers, 'opportunityStatus'),
+    'customer-stage-filter': uniqueCustomerValues(customers, 'opportunityStage'),
+    'customer-assignee-filter': uniqueCustomerValues(customers, 'assignee'),
+    'customer-month-filter': uniqueCustomerValues(customers, 'sourceMonth').sort((a, b) => monthOrder.indexOf(a) - monthOrder.indexOf(b))
+  };
+
+  Object.entries(filters).forEach(([id, values]) => {
+    const select = document.getElementById(id);
+    if (!select) return;
+    const current = select.value;
+    const firstLabel = id === 'customer-status-filter' ? 'All statuses'
+      : id === 'customer-stage-filter' ? 'All stages'
+      : id === 'customer-assignee-filter' ? 'All assignees'
+      : 'All months';
+    select.innerHTML = `<option value="">${firstLabel}</option>` + values.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');
+    if (values.includes(current)) select.value = current;
+  });
+}
+
+function getFilteredCustomers() {
+  const search = (document.getElementById('customer-search')?.value || '').toLowerCase().trim();
+  const status = document.getElementById('customer-status-filter')?.value || '';
+  const stage = document.getElementById('customer-stage-filter')?.value || '';
+  const assignee = document.getElementById('customer-assignee-filter')?.value || '';
+  const month = document.getElementById('customer-month-filter')?.value || '';
+  const sort = document.getElementById('customer-sort')?.value || 'name-asc';
+
+  const filtered = allCustomers.filter((customer) => {
+    const searchable = [customer.name, customer.phone, customer.email, customer.address, customer.city, customer.state, customer.zip, customer.notes, customer.assignee, customer.opportunityStatus, customer.opportunityStage]
+      .map((value) => String(value || '').toLowerCase()).join(' ');
+    if (search && !searchable.includes(search)) return false;
+    if (status && customer.opportunityStatus !== status) return false;
+    if (stage && customer.opportunityStage !== stage) return false;
+    if (assignee && customer.assignee !== assignee) return false;
+    if (month && customer.sourceMonth !== month) return false;
+    return true;
+  });
+
+  return [...filtered].sort((a, b) => {
+    if (sort === 'name-desc') return String(b.name || '').localeCompare(String(a.name || ''));
+    if (sort === 'value-desc') return Number(b.opportunityValue || 0) - Number(a.opportunityValue || 0);
+    if (sort === 'value-asc') return Number(a.opportunityValue || 0) - Number(b.opportunityValue || 0);
+    if (sort === 'month-desc') return monthOrder.indexOf(String(b.sourceMonth || '')) - monthOrder.indexOf(String(a.sourceMonth || ''));
+    return String(a.name || '').localeCompare(String(b.name || ''));
+  });
+}
+
+function applyCustomerFilters() {
+  const filtered = getFilteredCustomers();
+  const meta = document.getElementById('customer-results-meta');
+  if (meta) meta.textContent = `${filtered.length} of ${allCustomers.length} customers`;
+  renderCustomerCards(filtered);
+}
+
+function clearCustomerFilters() {
+  document.getElementById('customer-search').value = '';
+  ['customer-status-filter','customer-stage-filter','customer-assignee-filter','customer-month-filter'].forEach((id) => {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('customer-sort').value = 'name-asc';
+  applyCustomerFilters();
+}
+
+function renderCustomerCards(customers) {
   const root = document.getElementById('customers');
   if (!root) return;
 
@@ -893,6 +973,11 @@ document.getElementById('estimate-line-items')?.addEventListener('click', (event
 });
 document.getElementById('estimate-form')?.addEventListener('input', updateEstimateTotal);
 document.getElementById('run-report')?.addEventListener('click', runReport);
+['customer-search','customer-status-filter','customer-stage-filter','customer-assignee-filter','customer-month-filter','customer-sort'].forEach((id) => {
+  document.getElementById(id)?.addEventListener(id === 'customer-search' ? 'input' : 'change', applyCustomerFilters);
+});
+document.getElementById('clear-customer-filters')?.addEventListener('click', clearCustomerFilters);
+
 document.querySelectorAll('.estimate-list').forEach((list) => {
   list.addEventListener('click', (event) => {
     const button = event.target.closest('.view-estimate');
