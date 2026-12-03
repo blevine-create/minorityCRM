@@ -52,14 +52,25 @@
 
         <section class="tab-panel active" id="dashboard-panel">
           <div class="metrics" id="overview"></div>
-          <div class="content-grid">
-            <div class="panel">
-              <div class="panel-header">
+          <div class="pipeline">
+            <div class="pipeline-heading">
+              <div>
                 <h3>Leads pipeline</h3>
-                <span>Updated today</span>
+                <p>Track opportunities by pipeline stage</p>
               </div>
-              <div id="leads" class="table-list"></div>
             </div>
+            <div class="pipeline-toolbar">
+              <input id="pipeline-search" type="search" placeholder="Search leads" aria-label="Search leads" />
+              <select id="pipeline-sort" aria-label="Sort pipeline leads">
+                <option value="newest">Date added (newest)</option>
+                <option value="oldest">Date added (oldest)</option>
+                <option value="name">Customer name</option>
+              </select>
+              <button class="primary-btn create-lead-action" id="pipeline-new-lead" type="button">+ New lead</button>
+            </div>
+            <div id="lead-pipeline" class="pipeline-board" aria-label="Lead pipeline"></div>
+          </div>
+          <div class="content-grid">
             <div class="panel">
               <div class="panel-header">
                 <h3>Active jobs</h3>
@@ -123,7 +134,14 @@
                 <option>Scheduled</option>
               </select>
               <input name="nextAction" placeholder="Next action" />
-              <input name="stage" placeholder="Pipeline stage" value="New" />
+              <input name="stage" list="pipeline-stages" placeholder="Pipeline stage" value="New" />
+              <datalist id="pipeline-stages">
+                <option value="New"></option>
+                <option value="Hot"></option>
+                <option value="Booking requested"></option>
+                <option value="Booking confirmed"></option>
+                <option value="Service sold"></option>
+              </datalist>
               <button class="primary-btn lead-form-submit" type="submit">Save lead</button>
             </form>
           </div>
@@ -189,41 +207,148 @@
             </div>
               <form id="estimate-form">
                 <div class="form-grid">
-                  <input name="customer" placeholder="Customer name" required />
-                  <input name="phone" type="tel" placeholder="Phone" />
-                  <input name="email" type="email" placeholder="Email" />
-                  <input name="project" placeholder="Project name" required />
-                  <input name="validUntil" type="date" aria-label="Estimate valid until" />
-                  <select name="status" aria-label="Estimate status">
-                    <option>Draft</option>
-                    <option>Sent</option>
-                    <option>Awaiting approval</option>
-                    <option>Approved</option>
-                    <option>Declined</option>
-                  </select>
+                  <label class="field-label">
+                    <span>Customer name</span>
+                    <input name="customer" placeholder="Customer or company name" required />
+                  </label>
+                  <label class="field-label">
+                    <span>Phone</span>
+                    <input name="phone" type="tel" placeholder="(555) 123-4567" />
+                  </label>
+                  <label class="field-label">
+                    <span>Email</span>
+                    <input name="email" type="email" placeholder="customer@example.com" />
+                  </label>
+                  <label class="field-label">
+                    <span>Project name</span>
+                    <input name="project" placeholder="Roof replacement / repair / install" required />
+                  </label>
+                  <label class="field-label">
+                    <span>Property address</span>
+                    <input name="propertyAddress" placeholder="Street, city, state, ZIP" />
+                  </label>
+                  <label class="field-label">
+                    <span>Roof type</span>
+                    <select name="roofType">
+                      <option value="">Select roof type</option>
+                      <option>Asphalt shingle</option>
+                      <option>Metal</option>
+                      <option>Tile</option>
+                      <option>Flat / TPO</option>
+                      <option>Wood shake</option>
+                      <option>Other</option>
+                    </select>
+                  </label>
+                  <label class="field-label">
+                    <span>Roof area (sq ft)</span>
+                    <input name="roofArea" type="number" min="0" step="1" placeholder="0" />
+                  </label>
+                  <label class="field-label">
+                    <span>Roof pitch</span>
+                    <input name="roofPitch" placeholder="6/12" />
+                  </label>
+                  <label class="field-label">
+                    <span>Existing layers</span>
+                    <input name="existingLayers" type="number" min="0" step="1" placeholder="0" />
+                  </label>
+                  <label class="field-label">
+                    <span>Stories</span>
+                    <input name="stories" type="number" min="0" step="1" placeholder="1" />
+                  </label>
+                  <label class="field-label">
+                    <span>Warranty</span>
+                    <input name="warranty" placeholder="Manufacturer / workmanship warranty" />
+                  </label>
+                  <label class="field-label">
+                    <span>Valid through</span>
+                    <input name="validUntil" type="date" aria-label="Estimate valid until" />
+                  </label>
+                  <label class="field-label">
+                    <span>Status</span>
+                    <select name="status" aria-label="Estimate status">
+                      <option>Draft</option>
+                      <option>Sent</option>
+                      <option>Awaiting approval</option>
+                      <option>Approved</option>
+                      <option>Declined</option>
+                    </select>
+                  </label>
                 </div>
-                <textarea name="scope" rows="3" placeholder="Scope of work"></textarea>
+                <label class="field-label full-width-field">
+                  <span>Scope of work</span>
+                  <textarea name="scope" rows="3" placeholder="Describe the roofing work, materials, and job scope in plain language."></textarea>
+                </label>
+                <div class="form-grid">
+                  <label class="field-label">
+                    <span>Exclusions</span>
+                    <textarea name="exclusions" rows="2" placeholder="Repairs or services not included in this estimate."></textarea>
+                  </label>
+                  <label class="field-label">
+                    <span>Payment terms</span>
+                    <textarea name="paymentTerms" rows="2" placeholder="Deposit, progress payments, and final payment terms."></textarea>
+                  </label>
+                </div>
                 <div class="line-items-header">
-                  <strong>Line items</strong>
+                  <div>
+                    <strong>Line items</strong>
+                    <p class="input-help">Add each material, labor, tear-off, or disposal line for the estimate.</p>
+                  </div>
                   <button class="secondary-btn" id="add-line-item" type="button">Add item</button>
                 </div>
                 <div id="estimate-line-items" class="line-items">
                   <div class="line-item">
-                    <input name="description" placeholder="Description" required />
-                    <input name="quantity" type="number" min="0" step="0.01" value="1" placeholder="Qty" aria-label="Quantity" required />
-                    <input name="unitPrice" type="number" min="0" step="0.01" placeholder="Unit price" aria-label="Unit price" required />
+                    <label class="field-label compact-label">
+                      <span>Category</span>
+                      <select name="category" aria-label="Item category">
+                        <option value="General">General</option>
+                        <option value="Materials">Materials</option>
+                        <option value="Labor">Labor</option>
+                        <option value="Tear-off">Tear-off</option>
+                        <option value="Disposal">Disposal</option>
+                      </select>
+                    </label>
+                    <label class="field-label compact-label">
+                      <span>Description</span>
+                      <input name="description" placeholder="Shingles / labor / trim" required />
+                    </label>
+                    <label class="field-label compact-label">
+                      <span>Qty</span>
+                      <input name="quantity" type="number" min="0" step="0.01" value="1" placeholder="1" aria-label="Quantity" required />
+                    </label>
+                    <label class="field-label compact-label">
+                      <span>Unit price</span>
+                      <input name="unitPrice" type="number" min="0" step="0.01" placeholder="125.00" aria-label="Unit price" required />
+                    </label>
+                    <label class="field-label compact-label">
+                      <span>Materials</span>
+                      <input name="materialCost" type="number" min="0" step="0.01" value="0" placeholder="0.00" aria-label="Material cost" />
+                    </label>
+                    <label class="field-label compact-label">
+                      <span>Labor</span>
+                      <input name="laborCost" type="number" min="0" step="0.01" value="0" placeholder="0.00" aria-label="Labor cost" />
+                    </label>
+                    <label class="field-label compact-label">
+                      <span>Notes</span>
+                      <input name="notes" placeholder="Notes" aria-label="Line item notes" />
+                    </label>
                     <button class="icon-btn remove-line-item" type="button" aria-label="Remove line item">Remove</button>
                   </div>
                 </div>
                 <div class="form-grid estimate-adjustments">
-                  <label class="field-label">Discount ($)
+                  <label class="field-label">
+                    <span>Discount ($)</span>
                     <input name="discount" type="number" min="0" step="0.01" value="0" placeholder="0.00" aria-label="Discount in dollars" />
                   </label>
-                  <label class="field-label">Tax rate (%)
+                  <label class="field-label">
+                    <span>Tax rate (%)</span>
                     <input name="taxRate" type="number" min="0" step="0.01" value="0" placeholder="0" aria-label="Tax rate percentage" />
                   </label>
                 </div>
-                <textarea name="notes" rows="2" placeholder="Customer notes or payment terms"></textarea>
+                <p class="input-help estimate-help">Tax is calculated on the subtotal after the discount is applied.</p>
+                <label class="field-label full-width-field">
+                  <span>Customer notes / payment terms</span>
+                  <textarea name="notes" rows="2" placeholder="Include payment terms, warranty notes, or any special instructions for the customer."></textarea>
+                </label>
                 <div id="estimate-total-preview" class="estimate-total-preview">Total $0</div>
                 <button class="primary-btn" id="estimate-form-submit" type="submit">Create estimate</button>
               </form>
@@ -254,6 +379,11 @@
                   <option>Past customer</option>
                   <option>Inactive</option>
                 </select>
+                <label class="field-label full-width-field">
+                  <span>Assigned login users</span>
+                  <select name="assignedUsers" id="customer-assigned-users" multiple size="4" aria-describedby="customer-assignment-help"></select>
+                  <small class="input-help" id="customer-assignment-help">Select one or more users. Use Ctrl (Windows) or Command (Mac) to select multiple.</small>
+                </label>
               </div>
               <textarea name="notes" rows="3" placeholder="Notes"></textarea>
               <button class="primary-btn" id="customer-form-submit" type="submit">Save customer</button>

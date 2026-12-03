@@ -152,6 +152,7 @@ button, input, select {
 
 .main-panel {
   flex: 1;
+  min-width: 0;
   padding: 28px;
 }
 
@@ -227,6 +228,137 @@ button, input, select {
 .metric-change {
   color: var(--primary);
   font-size: 0.78rem;
+}
+
+.pipeline {
+  margin-bottom: 24px;
+  padding: 20px;
+  border: 1px solid #dfeaf0;
+  border-radius: 16px;
+  background: #eef6fa;
+}
+
+.pipeline-heading h3 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.pipeline-heading p {
+  margin: 5px 0 16px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.pipeline-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.pipeline-toolbar input, .pipeline-toolbar select {
+  min-width: 180px;
+  padding: 10px 12px;
+  border: 1px solid #e1eaf0;
+  border-radius: 8px;
+  background: white;
+  color: var(--text);
+}
+
+.pipeline-toolbar .primary-btn {
+  background: #22b93d;
+}
+
+.pipeline-board {
+  display: grid;
+  grid-auto-columns: minmax(210px, 1fr);
+  grid-auto-flow: column;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+
+.pipeline-column {
+  --pipeline-color: #eca521;
+  min-width: 0;
+}
+
+.pipeline-color-1 { --pipeline-color: #238cb5; }
+.pipeline-color-2 { --pipeline-color: #9872ae; }
+.pipeline-color-3 { --pipeline-color: #a7b42a; }
+.pipeline-color-4 { --pipeline-color: #438196; }
+
+.pipeline-column-heading {
+  min-height: 55px;
+}
+
+.pipeline-column-heading h4 {
+  margin: 0 0 5px;
+  font-size: 0.95rem;
+}
+
+.pipeline-column-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.pipeline-column-heading p span {
+  margin-left: 5px;
+  color: #27a749;
+}
+
+.pipeline-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pipeline-card {
+  padding: 10px;
+  border-top: 3px solid var(--pipeline-color);
+  border-radius: 4px;
+  background: #fff;
+  font-size: 0.8rem;
+}
+
+.pipeline-card-top, .pipeline-card-details, .pipeline-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.pipeline-card-details, .pipeline-card-footer {
+  margin-top: 10px;
+  color: var(--muted);
+}
+
+.pipeline-card-details strong {
+  color: #27a749;
+  white-space: nowrap;
+}
+
+.pipeline-card-footer span:last-child {
+  text-align: right;
+}
+
+.pipeline-edit {
+  flex-shrink: 0;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: #edf4f7;
+  color: #3b728d;
+  cursor: pointer;
+}
+
+.pipeline-empty {
+  margin: 0;
+  padding: 12px 0;
+  color: var(--muted);
+  font-size: 0.8rem;
 }
 
 .content-grid, .bottom-grid {
@@ -434,16 +566,57 @@ button, input, select {
   gap: 10px;
 }
 
+.estimate-detail-body {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.estimate-info-block {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #fafafa;
+}
+
+.estimate-info-block .eyebrow {
+  margin-bottom: 8px;
+}
+
 .estimate-scope, .estimate-notes {
-  margin: 20px 0;
+  margin: 0;
   color: var(--muted);
-  line-height: 1.5;
+  line-height: 1.6;
+}
+
+.estimate-summary-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.estimate-summary-grid > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.estimate-summary-grid .estimate-grand-total {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 2px solid var(--text);
+  border-bottom: 0;
+  color: var(--text);
+  font-size: 1.1rem;
 }
 
 .estimate-table {
   width: 100%;
   border-collapse: collapse;
-  margin-top: 20px;
+  margin-top: 24px;
 }
 
 .estimate-table th, .estimate-table td {
@@ -528,8 +701,35 @@ button, input, select {
   font-weight: 700;
 }
 
-.field-label input {
+.field-label span {
+  line-height: 1.3;
+}
+
+.field-label input,
+.field-label select,
+.field-label textarea {
   width: 100%;
+}
+
+.field-label select[multiple] {
+  min-height: 112px;
+  padding: 8px;
+}
+
+.full-width-field {
+  grid-column: 1 / -1;
+}
+
+.input-help {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.estimate-help {
+  margin-top: 0;
+  margin-bottom: 10px;
 }
 
 .form-grid, .line-item {
@@ -542,11 +742,17 @@ button, input, select {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 4px;
+  margin-top: 10px;
+  gap: 12px;
 }
 
 .line-item {
-  grid-template-columns: minmax(0, 1.5fr) 80px minmax(0, 1fr) auto;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: end;
+}
+
+.compact-label {
+  min-width: 0;
 }
 
 .line-item input {

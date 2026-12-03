@@ -83,30 +83,6 @@
   ],
   "estimates": [
     {
-      "id": 1786566570933,
-      "createdAt": "2026-08-12T20:29:30.933Z",
-      "customer": "test 2",
-      "phone": "5995995999",
-      "email": "blevine@minoritycr.com",
-      "project": "test project 2",
-      "scope": "test scope",
-      "validUntil": "2026-08-20",
-      "notes": "",
-      "lineItems": [
-        {
-          "description": "roof",
-          "quantity": 1,
-          "unitPrice": 10000
-        }
-      ],
-      "subtotal": 10000,
-      "discount": 0,
-      "taxRate": 6,
-      "tax": 600,
-      "total": 10600,
-      "status": "Sent"
-    },
-    {
       "id": 1786537230949,
       "createdAt": "2026-08-12T12:20:30.949Z",
       "customer": "test",
@@ -115,30 +91,54 @@
       "project": "test 1",
       "scope": "TEST SCOPE OF WORK",
       "validUntil": "2026-08-12",
-      "notes": "test description 3",
+      "notes": "",
       "lineItems": [
         {
+          "category": "General",
           "description": "test work 1",
           "quantity": 2,
-          "unitPrice": 500
+          "unitPrice": 500,
+          "materialCost": 0,
+          "laborCost": 0,
+          "notes": "",
+          "lineTotal": 1000
         },
         {
+          "category": "General",
           "description": "test work 2",
           "quantity": 2,
-          "unitPrice": 490
+          "unitPrice": 488,
+          "materialCost": 0,
+          "laborCost": 0,
+          "notes": "",
+          "lineTotal": 976
         },
         {
+          "category": "General",
           "description": "test work 3",
           "quantity": 2,
-          "unitPrice": 520
+          "unitPrice": 520,
+          "materialCost": 0,
+          "laborCost": 0,
+          "notes": "",
+          "lineTotal": 1040
         }
       ],
-      "subtotal": 3020,
+      "subtotal": 3016,
       "discount": 10,
       "taxRate": 6,
-      "tax": 180.6,
-      "total": 3190.6,
-      "status": "Awaiting approval"
+      "tax": 180.35999999999999,
+      "total": 3186.36,
+      "status": "Awaiting approval",
+      "estimateSummary": {
+        "materials": 0,
+        "labor": 0,
+        "subtotal": 3016,
+        "discount": 10,
+        "taxableAmount": 3006,
+        "tax": 180.35999999999999,
+        "total": 3186.36
+      }
     }
   ],
   "customers": [
@@ -154,6 +154,26 @@
     }
   ],
   "auditLog": [
+    {
+      "id": 1787014116927.1526,
+      "createdAt": "2026-08-18T00:48:36.927Z",
+      "username": "admin",
+      "role": "administrator",
+      "action": "updated",
+      "recordType": "estimate",
+      "recordId": 1786537230949,
+      "recordName": "test 1"
+    },
+    {
+      "id": 1787013375991.661,
+      "createdAt": "2026-08-18T00:36:15.991Z",
+      "username": "Dewey",
+      "role": "administrator",
+      "action": "deleted",
+      "recordType": "estimate",
+      "recordId": 1786566570933,
+      "recordName": "test project 2"
+    },
     {
       "id": 1786566584467.6458,
       "createdAt": "2026-08-12T20:29:44.467Z",

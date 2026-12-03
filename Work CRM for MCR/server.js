@@ -200,21 +200,51 @@ async function savePostgresState(pool, state) {
   }
 }
 
+function calculateEstimateTotals(subtotal, discount, taxRate) {
+  const cleanedDiscount = Math.max(0, Number(discount) || 0);
+  const cleanedTaxRate = Math.max(0, Number(taxRate) || 0);
+  const taxableAmount = Math.max(0, subtotal - cleanedDiscount);
+  const tax = taxableAmount * (cleanedTaxRate / 100);
+  const total = taxableAmount + tax;
+
+  return {
+    discount: cleanedDiscount,
+    taxRate: cleanedTaxRate,
+    taxableAmount,
+    tax,
+    total
+  };
+}
+
 function buildEstimate(body, existing = {}) {
   const lineItems = Array.isArray(body.lineItems)
     ? body.lineItems
-        .map((item) => ({
-          description: String(item.description || '').trim(),
-          quantity: Math.max(0, Number(item.quantity) || 0),
-          unitPrice: Math.max(0, Number(item.unitPrice) || 0)
-        }))
+        .map((item) => {
+          const quantity = Math.max(0, Number(item.quantity) || 0);
+          const unitPrice = Math.max(0, Number(item.unitPrice) || 0);
+          const category = String(item.category || 'General').trim() || 'General';
+          const materialCost = Math.max(0, Number(item.materialCost ?? (category.toLowerCase().includes('material') ? quantity * unitPrice : 0)) || 0);
+          const laborCost = Math.max(0, Number(item.laborCost ?? (category.toLowerCase().includes('labor') ? quantity * unitPrice : 0)) || 0);
+          const lineTotal = quantity * unitPrice;
+
+          return {
+            category,
+            description: String(item.description || '').trim(),
+            quantity,
+            unitPrice,
+            materialCost,
+            laborCost,
+            notes: String(item.notes || '').trim(),
+            lineTotal
+          };
+        })
         .filter((item) => item.description)
     : [];
-  const subtotal = lineItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
-  const discount = Math.max(0, Number(body.discount) || 0);
-  const taxRate = Math.max(0, Number(body.taxRate) || 0);
-  const taxableAmount = Math.max(0, subtotal - discount);
-  const tax = taxableAmount * (taxRate / 100);
+
+  const subtotal = lineItems.reduce((sum, item) => sum + item.lineTotal, 0);
+  const materials = lineItems.reduce((sum, item) => sum + (item.materialCost || 0), 0);
+  const labor = lineItems.reduce((sum, item) => sum + (item.laborCost || 0), 0);
+  const { discount, taxRate, taxableAmount, tax, total } = calculateEstimateTotals(subtotal, body.discount, body.taxRate);
 
   return {
     id: existing.id || Date.now(),
@@ -223,7 +253,16 @@ function buildEstimate(body, existing = {}) {
     phone: body.phone || '',
     email: body.email || '',
     project: body.project || 'Roof proposal',
+    propertyAddress: body.propertyAddress || '',
+    roofType: body.roofType || '',
+    roofArea: Math.max(0, Number(body.roofArea) || 0),
+    roofPitch: body.roofPitch || '',
+    existingLayers: Math.max(0, Number(body.existingLayers) || 0),
+    stories: Math.max(0, Number(body.stories) || 0),
+    warranty: body.warranty || '',
     scope: body.scope || '',
+    exclusions: body.exclusions || '',
+    paymentTerms: body.paymentTerms || '',
     validUntil: body.validUntil || '',
     notes: body.notes || '',
     lineItems,
@@ -231,42 +270,92 @@ function buildEstimate(body, existing = {}) {
     discount,
     taxRate,
     tax,
-    total: taxableAmount + tax,
-    status: body.status || 'Draft'
+    total,
+    status: body.status || 'Draft',
+    estimateSummary: {
+      materials,
+      labor,
+      subtotal,
+      discount,
+      taxableAmount,
+      tax,
+      total
+    }
   };
+}
+
+// Reads CRM_USERS as JSON (e.g. [{"username":"jane","password":"...","role":"administrator"}])
+// or falls back to the individual CRM_* env vars for backward compatibility.
+function loadUsers() {
+  if (process.env.CRM_USERS) {
+    try {
+      const parsed = JSON.parse(process.env.CRM_USERS);
+      if (Array.isArray(parsed) && parsed.length) {
+        return parsed
+          .filter((user) => user.username && user.password)
+          .map((user) => ({
+            username: user.username,
+            password: user.password,
+            role: user.role === 'viewer' ? 'viewer' : 'administrator'
+          }));
+      }
+    } catch (error) {
+      console.error('Invalid CRM_USERS JSON, falling back to default users:', error.message);
+    }
+  }
+
+  return [
+    { username: process.env.CRM_USERNAME || 'admin', password: process.env.CRM_PASSWORD || 'the password', role: 'administrator' },
+    { username: 'Anton', password: process.env.CRM_ANTON_PASSWORD || '423martin', role: 'administrator' },
+    { username: 'Royel', password: process.env.CRM_ROYEL_PASSWORD || 'withcheese', role: 'administrator' },
+    { username: 'Dewey', password: process.env.CRM_DEWEY_PASSWORD || 'thelastchild', role: 'administrator' },
+    { username: 'Nate', password: process.env.CRM_NATE_PASSWORD || 'marketman', role: 'administrator' },
+    { username: 'Jon', password: process.env.CRM_JON_PASSWORD || 'greenthumb', role: 'administrator' },
+    { username: process.env.CRM_VIEWER_USERNAME || 'viewer', password: process.env.CRM_VIEWER_PASSWORD || 'view only', role: 'viewer' }
+  ];
+}
+
+function normalizeAssignedUsers(value, users) {
+  const configuredUsers = new Map(users.map((user) => [user.username.trim().toLowerCase(), user.username.trim()]));
+  const requestedUsers = Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
+  return [...new Set(requestedUsers
+    .filter((username) => typeof username === 'string')
+    .map((username) => configuredUsers.get(username.trim().toLowerCase()))
+    .filter(Boolean))];
+}
+
+function matchesApiKey(candidate, configured) {
+  if (!candidate || !configured) return false;
+  const candidateBuffer = Buffer.from(candidate);
+  const configuredBuffer = Buffer.from(configured);
+  return candidateBuffer.length === configuredBuffer.length && crypto.timingSafeEqual(candidateBuffer, configuredBuffer);
 }
 
 function createApp(options = {}) {
   const persistFile = options.persistFile || path.join(__dirname, 'crm-data.json');
+  const apiKey = options.apiKey || process.env.CRM_API_KEY || '';
   const app = express();
   const state = JSON.parse(JSON.stringify(defaultState));
   const storage = createStorage(persistFile, state);
   app.locals.ready = storage.ready;
   app.locals.closeStorage = storage.close;
   const sessions = new Set();
-  const username = process.env.CRM_USERNAME || 'admin';
-  const password = process.env.CRM_PASSWORD || 'the password';
-  const antonUsername = 'Anton';
-  const antonPassword = process.env.CRM_ANTON_PASSWORD || '423martin';
-  const viewerUsername = process.env.CRM_VIEWER_USERNAME || 'viewer';
-  const viewerPassword = process.env.CRM_VIEWER_PASSWORD || 'view only';
+  const users = loadUsers();
 
   app.use(cors());
   app.use(express.json());
   app.use(express.static(path.join(__dirname, 'public')));
 
   app.post('/api/auth/login', (req, res) => {
-    const isAdmin = req.body.username === username && req.body.password === password;
-    const isAnton = req.body.username === antonUsername && req.body.password === antonPassword;
-    const isViewer = req.body.username === viewerUsername && req.body.password === viewerPassword;
-    if (!isAdmin && !isAnton && !isViewer) {
+    const match = users.find((user) => user.username === req.body.username && user.password === req.body.password);
+    if (!match) {
       return res.status(401).json({ error: 'Invalid username or password' });
     }
 
     const token = crypto.randomBytes(32).toString('hex');
-    sessions.add({ token, username: isViewer ? viewerUsername : (isAnton ? antonUsername : username), role: isViewer ? 'viewer' : 'administrator' });
+    sessions.add({ token, username: match.username, role: match.role });
     res.setHeader('Set-Cookie', `crm_session=${token}; HttpOnly; SameSite=Strict; Path=/`);
-    return res.json({ username: isViewer ? viewerUsername : (isAnton ? antonUsername : username), role: isViewer ? 'viewer' : 'administrator' });
+    return res.json({ username: match.username, role: match.role });
   });
 
   app.post('/api/auth/logout', (req, res) => {
@@ -288,6 +377,15 @@ function createApp(options = {}) {
 
   app.use('/api', (req, res, next) => {
     if (req.path.startsWith('/auth/')) return next();
+    const bearer = req.headers.authorization?.startsWith('Bearer ')
+      ? req.headers.authorization.slice(7)
+      : '';
+    const suppliedApiKey = req.headers['x-api-key'] || bearer;
+    if (matchesApiKey(suppliedApiKey, apiKey)) {
+      req.user = { username: 'integration', role: 'administrator', authMethod: 'api-key' };
+      return next();
+    }
+
     const token = (req.headers.cookie || '').match(/(?:^|; )crm_session=([^;]+)/)?.[1];
     const session = [...sessions].find((item) => item.token === token);
     if (!session) return res.status(401).json({ error: 'Authentication required' });
@@ -326,6 +424,10 @@ function createApp(options = {}) {
 
   app.get('/api/estimates', (req, res) => {
     res.json(state.estimates);
+  });
+
+  app.get('/api/users', (req, res) => {
+    res.json(users.map(({ username, role }) => ({ username, role })));
   });
 
   app.get('/api/customers', (req, res) => {
@@ -483,7 +585,8 @@ function createApp(options = {}) {
       email: req.body.email || '',
       address: req.body.address || '',
       notes: req.body.notes || '',
-      status: req.body.status || 'Active'
+      status: req.body.status || 'Active',
+      assignedUsers: normalizeAssignedUsers(req.body.assignedUsers, users)
     };
 
     state.customers.unshift(customer);
@@ -502,7 +605,10 @@ function createApp(options = {}) {
       email: req.body.email || '',
       address: req.body.address || '',
       notes: req.body.notes || '',
-      status: req.body.status || 'Active'
+      status: req.body.status || 'Active',
+      assignedUsers: req.body.assignedUsers === undefined
+        ? customer.assignedUsers || []
+        : normalizeAssignedUsers(req.body.assignedUsers, users)
     });
     addAuditEvent(state, req.user, 'updated', 'customer', customer);
     await storage.save();

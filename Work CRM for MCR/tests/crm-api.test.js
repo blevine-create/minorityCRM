@@ -110,6 +110,81 @@ test('POST /api/estimates calculates a detailed estimate', async () => {
   }
 });
 
+test('POST /api/estimates includes a richer cost breakdown when details are provided', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await login(port);
+    const response = await fetch(`http://127.0.0.1:${port}/api/estimates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        customer: 'Estimate Detail Customer',
+        project: 'Detailed roof replacement',
+        lineItems: [
+          { category: 'Materials', description: 'Architectural shingles', quantity: 20, unitPrice: 125, materialCost: 2500 },
+          { category: 'Labor', description: 'Installation labor', quantity: 1, unitPrice: 800, laborCost: 800, notes: 'Crew install' }
+        ],
+        discount: 50,
+        taxRate: 8
+      })
+    });
+
+    const body = await response.json();
+    assert.equal(response.status, 201);
+    assert.equal(body.lineItems[0].category, 'Materials');
+    assert.equal(body.lineItems[1].category, 'Labor');
+    assert.equal(body.estimateSummary.materials, 2500);
+    assert.equal(body.estimateSummary.labor, 800);
+    assert.equal(body.estimateSummary.subtotal, 3300);
+    assert.equal(body.total, 3510);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('POST /api/estimates preserves roofing project details', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await login(port);
+    const response = await fetch(`http://127.0.0.1:${port}/api/estimates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        customer: 'Roof Detail Customer',
+        project: 'Complete roof replacement',
+        propertyAddress: '123 Main Street, San Antonio, TX 78201',
+        roofType: 'Asphalt shingle',
+        roofArea: 2800,
+        roofPitch: '6/12',
+        existingLayers: 2,
+        stories: 2,
+        warranty: '10-year workmanship',
+        scope: 'Tear off existing layers and install new shingles.',
+        exclusions: 'Gutter replacement excluded.',
+        paymentTerms: '50% deposit, balance at completion.',
+        lineItems: [{ category: 'Materials', description: 'Architectural shingles', quantity: 28, unitPrice: 125, materialCost: 3500 }]
+      })
+    });
+
+    const body = await response.json();
+    assert.equal(response.status, 201);
+    assert.equal(body.propertyAddress, '123 Main Street, San Antonio, TX 78201');
+    assert.equal(body.roofType, 'Asphalt shingle');
+    assert.equal(body.roofArea, 2800);
+    assert.equal(body.existingLayers, 2);
+    assert.equal(body.paymentTerms, '50% deposit, balance at completion.');
+    assert.equal(body.estimateSummary.materials, 3500);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('GET /api/reports filters records by an inclusive date range', async () => {
   const app = createApp({ persistFile: ':memory:' });
   const server = app.listen(0);
@@ -156,22 +231,30 @@ test('customers can be added and edited', async () => {
     const createResponse = await fetch(`http://127.0.0.1:${port}/api/customers`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
-      body: JSON.stringify({ name: 'Jane Customer', phone: '555-0100', status: 'Active' })
+      body: JSON.stringify({ name: 'Jane Customer', phone: '555-0100', status: 'Active', assignedUsers: ['Anton', 'viewer', 'missing', 'Anton'] })
     });
     const created = await createResponse.json();
     assert.equal(createResponse.status, 201);
     assert.equal(created.name, 'Jane Customer');
+    assert.deepEqual(created.assignedUsers, ['Anton', 'viewer']);
 
     const updateResponse = await fetch(`http://127.0.0.1:${port}/api/customers/${created.id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
-      body: JSON.stringify({ name: 'Jane Updated', email: 'jane@example.com', status: 'Past customer' })
+      body: JSON.stringify({ name: 'Jane Updated', email: 'jane@example.com', status: 'Past customer', assignedUsers: ['Royel', 'unknown'] })
     });
     const updated = await updateResponse.json();
     assert.equal(updateResponse.status, 200);
     assert.equal(updated.name, 'Jane Updated');
     assert.equal(updated.email, 'jane@example.com');
     assert.equal(updated.status, 'Past customer');
+    assert.deepEqual(updated.assignedUsers, ['Royel']);
+
+    const userResponse = await fetch(`http://127.0.0.1:${port}/api/users`, { headers: { Cookie: cookie } });
+    const users = await userResponse.json();
+    assert.equal(userResponse.status, 200);
+    assert.ok(users.some((user) => user.username === 'Anton'));
+    assert.ok(users.every((user) => !Object.hasOwn(user, 'password')));
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

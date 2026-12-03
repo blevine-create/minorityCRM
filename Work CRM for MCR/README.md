@@ -42,9 +42,42 @@ Additional administrator:
 Set `CRM_USERNAME` and `CRM_PASSWORD` before `npm start` to use different credentials.
 Set `CRM_VIEWER_USERNAME` and `CRM_VIEWER_PASSWORD` to change the read-only login.
 
+## Server-to-server integrations
+
+Set `CRM_API_KEY` to a long random value before starting the CRM:
+
+```powershell
+$env:CRM_API_KEY = "replace-with-a-long-random-secret"
+npm start
+```
+
+External programs can then call the protected API with either header:
+
+```http
+X-API-Key: replace-with-a-long-random-secret
+```
+
+or:
+
+```http
+Authorization: Bearer replace-with-a-long-random-secret
+```
+
+API-key requests are treated as administrator integration requests. Example:
+
+```js
+const response = await fetch('https://your-crm.example.com/api/estimates', {
+	headers: { 'X-API-Key': process.env.CRM_API_KEY }
+});
+const estimates = await response.json();
+```
+
+Keep the key in the other program's server-side environment. Do not place it in browser JavaScript or commit it to source control.
+
 ## Features
 
 - Dashboard overview
+- Lead pipeline board with stage totals, search, and sorting; edit a lead's pipeline stage to move it between columns
 - Leads management
 - Jobs tracking
 - Estimate management

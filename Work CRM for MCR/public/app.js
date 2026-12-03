@@ -5,6 +5,29 @@ const money = new Intl.NumberFormat('en-US', {
 });
 
 let currentRole = 'administrator';
+let pipelineLeads = [];
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  })[character]);
+}
+
+function renderAssignableUsers(users) {
+  const select = document.getElementById('customer-assigned-users');
+  if (!select) return;
+  select.replaceChildren();
+  users.forEach((user) => {
+    const option = document.createElement('option');
+    option.value = user.username;
+    option.textContent = `${user.username} (${user.role})`;
+    select.append(option);
+  });
+}
 
 async function fetchJson(url) {
   const response = await fetch(url);
@@ -65,6 +88,64 @@ function renderLeads(leads, targetId = 'leads') {
     .join('');
 }
 
+function renderPipeline() {
+  const search = document.getElementById('pipeline-search').value.trim().toLowerCase();
+  const sort = document.getElementById('pipeline-sort').value;
+  const stages = [
+    { key: 'new', label: 'New Leads' },
+    { key: 'hot', label: 'Hot Leads' },
+    { key: 'booking requested', label: 'Booking Requested' },
+    { key: 'booking confirmed', label: 'Booking Confirmed' },
+    { key: 'service sold', label: 'Service(s) Sold' }
+  ];
+  const groups = new Map(stages.map((stage) => [stage.key, { ...stage, leads: [] }]));
+
+  pipelineLeads.forEach((lead) => {
+    if (![lead.customer, lead.phone, lead.source, lead.status, lead.nextAction, lead.stage]
+      .some((value) => String(value || '').toLowerCase().includes(search))) return;
+    const stage = String(lead.stage || '').trim() || 'New';
+    const key = stage.toLowerCase();
+    if (!groups.has(key)) groups.set(key, { key, label: stage, leads: [] });
+    groups.get(key).leads.push(lead);
+  });
+
+  document.getElementById('lead-pipeline').innerHTML = [...groups.values()].map((group, index) => {
+    group.leads.sort((a, b) => {
+      if (sort === 'name') return String(a.customer || '').localeCompare(String(b.customer || ''));
+      const difference = (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0);
+      return sort === 'oldest' ? difference : -difference;
+    });
+    const total = group.leads.reduce((sum, lead) => sum + (Number(lead.value) || 0), 0);
+    return `
+      <section class="pipeline-column pipeline-color-${index % 5}">
+        <div class="pipeline-column-heading">
+          <h4>${escapeHtml(group.label)}</h4>
+          <p>${group.leads.length} ${group.leads.length === 1 ? 'Lead' : 'Leads'} <span>${money.format(total)}</span></p>
+        </div>
+        <div class="pipeline-cards">
+          ${group.leads.map((lead) => `
+            <article class="pipeline-card">
+              <div class="pipeline-card-top">
+                <strong>${escapeHtml(lead.customer)}</strong>
+                <button class="pipeline-edit edit-lead" data-id="${escapeHtml(lead.id)}" type="button" aria-label="Edit ${escapeHtml(lead.customer)}">Edit</button>
+              </div>
+              <div class="pipeline-card-details">
+                <span>${escapeHtml(lead.source || 'No source')}</span>
+                <strong>${money.format(Number(lead.value) || 0)}</strong>
+              </div>
+              <div class="pipeline-card-footer">
+                <span>${escapeHtml(lead.status || 'New')}</span>
+                <span>${escapeHtml(lead.nextAction || 'Follow up')}</span>
+              </div>
+            </article>
+          `).join('') || '<p class="pipeline-empty">No leads in this stage</p>'}
+        </div>
+      </section>
+    `;
+  }).join('');
+  applyPermissions(currentRole);
+}
+
 function renderJobs(jobs, targetId = 'jobs') {
   const root = document.getElementById(targetId);
   if (!root) return;
@@ -107,7 +188,7 @@ function renderEstimates(estimates, targetId = 'estimates') {
         <div class="estimate-row">
           <div>
             <strong>${estimate.customer}</strong>
-            <div class="meta">${estimate.project}${estimate.scope ? ` • ${estimate.scope}` : ''}</div>
+            <div class="meta">${estimate.project}${estimate.roofType ? ` • ${estimate.roofType}` : ''}${estimate.roofArea ? ` • ${Number(estimate.roofArea).toLocaleString()} sq ft` : ''}</div>
           </div>
           <div>
             <strong>${money.format(estimate.total)}</strong>
@@ -151,14 +232,30 @@ function renderEstimateDetail(estimate) {
   const root = document.getElementById('estimate-detail');
   if (!root) return;
 
+  const summary = estimate.estimateSummary || {
+    materials: 0,
+    labor: 0,
+    subtotal: estimate.subtotal || 0,
+    discount: estimate.discount || 0,
+    tax: estimate.tax || 0,
+    total: estimate.total || 0
+  };
+
   const items = (estimate.lineItems || []).map((item) => `
     <tr>
-      <td>${item.description}</td>
+      <td>
+        <div><strong>${item.description}</strong></div>
+        ${item.category ? `<div class="meta">${item.category}</div>` : ''}
+        ${item.notes ? `<div class="meta">${item.notes}</div>` : ''}
+      </td>
       <td>${item.quantity}</td>
       <td>${money.format(item.unitPrice)}</td>
-      <td>${money.format(item.quantity * item.unitPrice)}</td>
+      <td>${money.format(item.lineTotal ?? (item.quantity * item.unitPrice))}</td>
     </tr>
   `).join('');
+
+  const scopeText = estimate.scope || 'No detailed scope was provided for this estimate yet.';
+  const termsText = estimate.notes || 'Payment is due upon approval. Final pricing may be adjusted if field conditions change after the initial site walk.';
 
   root.innerHTML = `
     <div class="estimate-detail-header">
@@ -174,20 +271,52 @@ function renderEstimateDetail(estimate) {
         <button class="primary-btn print-estimate" type="button">Print / Save PDF</button>
       </div>
     </div>
-    ${estimate.scope ? `<p class="estimate-scope"><strong>Scope:</strong> ${estimate.scope}</p>` : ''}
+
+    <div class="estimate-detail-body">
+      <div class="estimate-info-block">
+        <p class="eyebrow">Scope</p>
+        <p class="estimate-scope">${scopeText}</p>
+      </div>
+
+      <div class="estimate-info-block">
+        <p class="eyebrow">Roof specifications</p>
+        <div class="estimate-summary-grid">
+          <div><span>Property</span><strong>${estimate.propertyAddress || 'Not provided'}</strong></div>
+          <div><span>Roof type</span><strong>${estimate.roofType || 'Not provided'}</strong></div>
+          <div><span>Roof area</span><strong>${estimate.roofArea ? `${Number(estimate.roofArea).toLocaleString()} sq ft` : 'Not provided'}</strong></div>
+          <div><span>Pitch</span><strong>${estimate.roofPitch || 'Not provided'}</strong></div>
+          <div><span>Existing layers</span><strong>${estimate.existingLayers || 'Not provided'}</strong></div>
+          <div><span>Stories</span><strong>${estimate.stories || 'Not provided'}</strong></div>
+          <div><span>Warranty</span><strong>${estimate.warranty || 'Not provided'}</strong></div>
+        </div>
+      </div>
+
+      <div class="estimate-info-block">
+        <p class="eyebrow">Quote summary</p>
+        <div class="estimate-summary-grid">
+          <div><span>Materials</span><strong>${money.format(summary.materials || 0)}</strong></div>
+          <div><span>Labor</span><strong>${money.format(summary.labor || 0)}</strong></div>
+          <div><span>Subtotal</span><strong>${money.format(summary.subtotal || estimate.subtotal || 0)}</strong></div>
+          <div><span>Discount</span><strong>-${money.format(summary.discount || estimate.discount || 0)}</strong></div>
+          <div><span>Tax${estimate.taxRate ? ` (${estimate.taxRate}%)` : ''}</span><strong>${money.format(summary.tax || estimate.tax || 0)}</strong></div>
+          <div class="estimate-grand-total"><span>Total</span><strong>${money.format(summary.total || estimate.total || 0)}</strong></div>
+        </div>
+      </div>
+
+      <div class="estimate-info-block">
+        <p class="eyebrow">Terms</p>
+        <p class="estimate-notes">${estimate.paymentTerms || termsText}</p>
+        ${estimate.exclusions ? `<p class="estimate-notes"><strong>Exclusions:</strong> ${estimate.exclusions}</p>` : ''}
+      </div>
+    </div>
+
     <table class="estimate-table">
       <thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr></thead>
       <tbody>${items || '<tr><td colspan="4">No line items added</td></tr>'}</tbody>
     </table>
-    <div class="estimate-summary">
-      <div><span>Subtotal</span><strong>${money.format(estimate.subtotal || 0)}</strong></div>
-      <div><span>Discount</span><strong>-${money.format(estimate.discount || 0)}</strong></div>
-      <div><span>Tax${estimate.taxRate ? ` (${estimate.taxRate}%)` : ''}</span><strong>${money.format(estimate.tax || 0)}</strong></div>
-      <div class="estimate-grand-total"><span>Total</span><strong>${money.format(estimate.total || 0)}</strong></div>
-    </div>
+
     <div class="estimate-customer-footer">Prepared for ${estimate.customer}${estimate.validUntil ? ` • Valid through ${estimate.validUntil}` : ''}</div>
     ${estimate.validUntil ? `<div class="meta">Valid until ${estimate.validUntil}</div>` : ''}
-    ${estimate.notes ? `<p class="estimate-notes"><strong>Notes:</strong> ${estimate.notes}</p>` : ''}
   `;
   root.hidden = false;
   applyPermissions(currentRole);
@@ -251,16 +380,21 @@ function renderCustomers(customers) {
 
   root.innerHTML = customers
     .map(
-      (customer) => `
+      (customer) => {
+        const assignedUsers = Array.isArray(customer.assignedUsers) ? customer.assignedUsers : [];
+        const assignmentLabel = assignedUsers.length ? assignedUsers.map(escapeHtml).join(', ') : 'Unassigned';
+        return `
         <div class="customer-card">
           <strong>${customer.name}</strong>
           <div class="meta">${customer.phone}</div>
           <div class="meta">${customer.email || 'No email'} • ${customer.status}</div>
           <div class="meta">${customer.address || 'No address saved'}</div>
+          <div class="meta"><strong>Assigned users:</strong> ${assignmentLabel}</div>
           <button class="secondary-btn edit-customer" data-id="${customer.id}" type="button">Edit</button>
           <button class="danger-btn delete-customer" data-id="${customer.id}" type="button">Delete</button>
         </div>
-      `
+      `;
+      }
     )
     .join('');
 }
@@ -337,16 +471,18 @@ function renderReportBreakdown(title, groups, type) {
 
 async function loadDashboard() {
   try {
-    const [overview, leads, jobs, estimates, customers] = await Promise.all([
+    const [overview, leads, jobs, estimates, customers, users] = await Promise.all([
       fetchJson('/api/overview'),
       fetchJson('/api/leads'),
       fetchJson('/api/jobs'),
       fetchJson('/api/estimates'),
-      fetchJson('/api/customers')
+      fetchJson('/api/customers'),
+      fetchJson('/api/users')
     ]);
 
     renderOverview(overview);
-    renderLeads(leads);
+    pipelineLeads = leads;
+    renderPipeline();
     renderJobs(jobs);
     renderEstimates(estimates);
     renderEstimateOverview(estimates);
@@ -354,6 +490,7 @@ async function loadDashboard() {
     renderJobs(jobs, 'job-list-full');
     renderEstimates(estimates, 'estimate-list-full');
     renderCustomers(customers);
+    renderAssignableUsers(users);
     const report = await fetchJson('/api/reports');
     renderReports(report);
     applyPermissions(currentRole);
@@ -364,6 +501,7 @@ async function loadDashboard() {
 
 async function saveCustomer(form) {
   const payload = Object.fromEntries(new FormData(form).entries());
+  payload.assignedUsers = [...form.elements.assignedUsers.selectedOptions].map((option) => option.value);
   const id = form.dataset.customerId;
   const response = await fetch(id ? `/api/customers/${id}` : '/api/customers', {
     method: id ? 'PUT' : 'POST',
@@ -372,6 +510,7 @@ async function saveCustomer(form) {
   });
   if (!response.ok) throw new Error('Failed to save customer');
   form.reset();
+  [...form.elements.assignedUsers.options].forEach((option) => { option.selected = false; });
   delete form.dataset.customerId;
   document.getElementById('customer-form-title').textContent = 'Add customer';
   document.getElementById('customer-form-submit').textContent = 'Save customer';
@@ -504,9 +643,13 @@ async function handleEstimateSubmit(form) {
   const formData = new FormData(form);
   const payload = Object.fromEntries(formData.entries());
   payload.lineItems = [...form.querySelectorAll('.line-item')].map((row) => ({
+    category: row.querySelector('[name="category"]').value,
     description: row.querySelector('[name="description"]').value,
     quantity: row.querySelector('[name="quantity"]').value,
-    unitPrice: row.querySelector('[name="unitPrice"]').value
+    unitPrice: row.querySelector('[name="unitPrice"]').value,
+    materialCost: row.querySelector('[name="materialCost"]').value,
+    laborCost: row.querySelector('[name="laborCost"]').value,
+    notes: row.querySelector('[name="notes"]').value
   }));
 
   const estimateId = form.dataset.estimateId;
@@ -533,9 +676,19 @@ function resetEstimateLineItems() {
   if (!items) return;
   items.innerHTML = `
     <div class="line-item">
+      <select name="category" aria-label="Item category">
+        <option value="General">General</option>
+        <option value="Materials">Materials</option>
+        <option value="Labor">Labor</option>
+        <option value="Tear-off">Tear-off</option>
+        <option value="Disposal">Disposal</option>
+      </select>
       <input name="description" placeholder="Description" required />
       <input name="quantity" type="number" min="0" step="0.01" value="1" placeholder="Qty" aria-label="Quantity" required />
       <input name="unitPrice" type="number" min="0" step="0.01" placeholder="Unit price" aria-label="Unit price" required />
+      <input name="materialCost" type="number" min="0" step="0.01" value="0" placeholder="Material cost" aria-label="Material cost" />
+      <input name="laborCost" type="number" min="0" step="0.01" value="0" placeholder="Labor cost" aria-label="Labor cost" />
+      <input name="notes" placeholder="Notes" aria-label="Line item notes" />
       <button class="icon-btn remove-line-item" type="button" aria-label="Remove line item">Remove</button>
     </div>
   `;
@@ -550,7 +703,7 @@ async function editEstimate(estimateId) {
   setActiveTab('estimates');
   const form = document.getElementById('estimate-form');
   form.dataset.estimateId = estimate.id;
-  ['customer', 'phone', 'email', 'project', 'validUntil', 'status', 'scope', 'discount', 'taxRate', 'notes'].forEach((field) => {
+  ['customer', 'phone', 'email', 'project', 'propertyAddress', 'roofType', 'roofArea', 'roofPitch', 'existingLayers', 'stories', 'warranty', 'validUntil', 'status', 'scope', 'exclusions', 'paymentTerms', 'discount', 'taxRate', 'notes'].forEach((field) => {
     form.elements[field].value = estimate[field] ?? '';
   });
   const items = document.getElementById('estimate-line-items');
@@ -558,15 +711,35 @@ async function editEstimate(estimateId) {
   (estimate.lineItems || []).forEach((item) => {
     addEstimateLineItem();
     const row = items.lastElementChild;
+    row.querySelector('[name="category"]').value = item.category || 'General';
     row.querySelector('[name="description"]').value = item.description;
     row.querySelector('[name="quantity"]').value = item.quantity;
     row.querySelector('[name="unitPrice"]').value = item.unitPrice;
+    row.querySelector('[name="materialCost"]').value = item.materialCost ?? 0;
+    row.querySelector('[name="laborCost"]').value = item.laborCost ?? 0;
+    row.querySelector('[name="notes"]').value = item.notes || '';
   });
   if (!items.children.length) addEstimateLineItem();
   updateEstimateTotal();
   document.getElementById('estimate-form-title').textContent = 'Edit estimate';
   document.getElementById('estimate-form-submit').textContent = 'Update estimate';
   form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function calculateEstimateTotals(subtotal, discount, taxRate) {
+  const cleanedDiscount = Math.max(0, Number(discount) || 0);
+  const cleanedTaxRate = Math.max(0, Number(taxRate) || 0);
+  const taxableAmount = Math.max(0, subtotal - cleanedDiscount);
+  const tax = taxableAmount * (cleanedTaxRate / 100);
+  const total = taxableAmount + tax;
+
+  return {
+    discount: cleanedDiscount,
+    taxRate: cleanedTaxRate,
+    taxableAmount,
+    tax,
+    total
+  };
 }
 
 function updateEstimateTotal() {
@@ -581,7 +754,7 @@ function updateEstimateTotal() {
   }, 0);
   const discount = Number(form.elements.discount.value) || 0;
   const taxRate = Number(form.elements.taxRate.value) || 0;
-  const total = Math.max(0, subtotal - discount) * (1 + taxRate / 100);
+  const { total } = calculateEstimateTotals(subtotal, discount, taxRate);
   preview.textContent = `Total ${money.format(total)}`;
 }
 
@@ -590,9 +763,19 @@ function addEstimateLineItem() {
   const row = document.createElement('div');
   row.className = 'line-item';
   row.innerHTML = `
+    <select name="category" aria-label="Item category">
+      <option value="General">General</option>
+      <option value="Materials">Materials</option>
+      <option value="Labor">Labor</option>
+      <option value="Tear-off">Tear-off</option>
+      <option value="Disposal">Disposal</option>
+    </select>
     <input name="description" placeholder="Description" required />
     <input name="quantity" type="number" min="0" step="0.01" value="1" placeholder="Qty" aria-label="Quantity" required />
     <input name="unitPrice" type="number" min="0" step="0.01" placeholder="Unit price" aria-label="Unit price" required />
+    <input name="materialCost" type="number" min="0" step="0.01" value="0" placeholder="Material cost" aria-label="Material cost" />
+    <input name="laborCost" type="number" min="0" step="0.01" value="0" placeholder="Labor cost" aria-label="Labor cost" />
+    <input name="notes" placeholder="Notes" aria-label="Line item notes" />
     <button class="icon-btn remove-line-item" type="button" aria-label="Remove line item">Remove</button>
   `;
   items.appendChild(row);
@@ -635,13 +818,26 @@ document.getElementById('lead-form-full').addEventListener('submit', async (even
   setActiveTab('leads');
 });
 
-document.querySelectorAll('.table-list').forEach((list) => {
+document.querySelectorAll('.table-list, #lead-pipeline').forEach((list) => {
   list.addEventListener('click', (event) => {
     const button = event.target.closest('.edit-lead');
     if (button) editLead(button.dataset.id);
     const deleteButton = event.target.closest('.delete-lead');
     if (deleteButton) deleteLead(deleteButton.dataset.id);
   });
+});
+
+document.getElementById('pipeline-search').addEventListener('input', renderPipeline);
+document.getElementById('pipeline-sort').addEventListener('change', renderPipeline);
+document.getElementById('pipeline-new-lead').addEventListener('click', () => {
+  const form = document.getElementById('lead-form-full');
+  form.reset();
+  delete form.dataset.leadId;
+  document.querySelector('#leads-panel .lead-form-title').textContent = 'Add lead';
+  document.querySelector('#leads-panel .lead-form-submit').textContent = 'Save lead';
+  setActiveTab('leads');
+  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  form.elements.customer.focus();
 });
 
 document.getElementById('job-form').addEventListener('submit', async (event) => {
@@ -717,6 +913,10 @@ document.getElementById('customers')?.addEventListener('click', async (event) =>
   ['name', 'phone', 'email', 'address', 'notes', 'status'].forEach((field) => {
     form.elements[field].value = selected[field] || '';
   });
+  const assignedUsers = new Set(Array.isArray(selected.assignedUsers) ? selected.assignedUsers : []);
+  [...form.elements.assignedUsers.options].forEach((option) => {
+    option.selected = assignedUsers.has(option.value);
+  });
   document.getElementById('customer-form-title').textContent = 'Edit customer';
   document.getElementById('customer-form-submit').textContent = 'Update customer';
   form.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -777,7 +977,7 @@ function applyPermissions(role) {
   const isViewer = role === 'viewer';
   currentRole = role;
   document.getElementById('viewer-notice').hidden = !isViewer;
-  document.querySelectorAll('.form-panel, .edit-lead, .edit-job, .edit-estimate, .create-job-action, .delete-lead, .delete-job, .delete-customer, .delete-estimate, .convert-estimate, .email-estimate').forEach((element) => {
+  document.querySelectorAll('.form-panel, .edit-lead, .edit-job, .edit-estimate, .create-lead-action, .create-job-action, .delete-lead, .delete-job, .delete-customer, .delete-estimate, .convert-estimate, .email-estimate').forEach((element) => {
     element.hidden = isViewer;
   });
 }
