@@ -233,90 +233,110 @@ function renderEstimateDetail(estimate) {
   if (!root) return;
 
   const summary = estimate.estimateSummary || {
-    materials: 0,
-    labor: 0,
     subtotal: estimate.subtotal || 0,
     discount: estimate.discount || 0,
     tax: estimate.tax || 0,
     total: estimate.total || 0
   };
 
-  const items = (estimate.lineItems || []).map((item) => `
+  const workItems = (estimate.lineItems || []).map((item, index) => `
     <tr>
-      <td>
-        <div><strong>${item.description}</strong></div>
-        ${item.category ? `<div class="meta">${item.category}</div>` : ''}
-        ${item.notes ? `<div class="meta">${item.notes}</div>` : ''}
-      </td>
-      <td>${item.quantity}</td>
-      <td>${money.format(item.unitPrice)}</td>
-      <td>${money.format(item.lineTotal ?? (item.quantity * item.unitPrice))}</td>
+      <td class="mcr-work-number">${String(index + 1).padStart(2, '0')}</td>
+      <td><strong>${item.description}</strong>${item.notes ? `<div class="mcr-table-note">${item.notes}</div>` : ''}</td>
+      <td>${item.quantity} ${item.category ? `<span class="mcr-table-note">${item.category}</span>` : ''}</td>
+      <td class="mcr-money">${money.format(item.lineTotal ?? (item.quantity * item.unitPrice))}</td>
     </tr>
   `).join('');
 
-  const scopeText = estimate.scope || 'No detailed scope was provided for this estimate yet.';
-  const termsText = estimate.notes || 'Payment is due upon approval. Final pricing may be adjusted if field conditions change after the initial site walk.';
-
+  const estimateDate = estimate.createdAt ? new Date(estimate.createdAt).toLocaleDateString() : new Date().toLocaleDateString();
   root.innerHTML = `
-    <div class="estimate-detail-header">
-      <div>
-        <p class="eyebrow">Estimate</p>
-        <h3>${estimate.project}</h3>
-        <div class="meta">${estimate.customer}${estimate.phone ? ` • ${estimate.phone}` : ''}${estimate.email ? ` • ${estimate.email}` : ''}</div>
-      </div>
-      <div class="estimate-detail-actions">
+    <div class="mcr-estimate-document">
+      <div class="mcr-estimate-toolbar">
         <span class="badge">${estimate.status}</span>
         <button class="primary-btn convert-estimate" data-id="${estimate.id}" type="button">Create job</button>
         <button class="secondary-btn email-estimate" type="button">Send to customer</button>
         <button class="primary-btn print-estimate" type="button">Print / Save PDF</button>
       </div>
-    </div>
 
-    <div class="estimate-detail-body">
-      <div class="estimate-info-block">
-        <p class="eyebrow">Scope</p>
-        <p class="estimate-scope">${scopeText}</p>
-      </div>
-
-      <div class="estimate-info-block">
-        <p class="eyebrow">Roof specifications</p>
-        <div class="estimate-summary-grid">
-          <div><span>Property</span><strong>${estimate.propertyAddress || 'Not provided'}</strong></div>
-          <div><span>Roof type</span><strong>${estimate.roofType || 'Not provided'}</strong></div>
-          <div><span>Roof area</span><strong>${estimate.roofArea ? `${Number(estimate.roofArea).toLocaleString()} sq ft` : 'Not provided'}</strong></div>
-          <div><span>Pitch</span><strong>${estimate.roofPitch || 'Not provided'}</strong></div>
-          <div><span>Existing layers</span><strong>${estimate.existingLayers || 'Not provided'}</strong></div>
-          <div><span>Stories</span><strong>${estimate.stories || 'Not provided'}</strong></div>
-          <div><span>Warranty</span><strong>${estimate.warranty || 'Not provided'}</strong></div>
+      <header class="mcr-estimate-header">
+        <img src="mcr-estimate-logo.png" alt="MCR Construction and Restoration" class="mcr-estimate-logo" />
+        <div class="mcr-estimate-title">
+          <p>MCR Project Estimate</p>
+          <span>Proposed scope and pricing</span>
         </div>
       </div>
 
-      <div class="estimate-info-block">
-        <p class="eyebrow">Quote summary</p>
-        <div class="estimate-summary-grid">
-          <div><span>Materials</span><strong>${money.format(summary.materials || 0)}</strong></div>
-          <div><span>Labor</span><strong>${money.format(summary.labor || 0)}</strong></div>
-          <div><span>Subtotal</span><strong>${money.format(summary.subtotal || estimate.subtotal || 0)}</strong></div>
-          <div><span>Discount</span><strong>-${money.format(summary.discount || estimate.discount || 0)}</strong></div>
-          <div><span>Tax${estimate.taxRate ? ` (${estimate.taxRate}%)` : ''}</span><strong>${money.format(summary.tax || estimate.tax || 0)}</strong></div>
-          <div class="estimate-grand-total"><span>Total</span><strong>${money.format(summary.total || estimate.total || 0)}</strong></div>
+      <div class="mcr-document-meta">
+        <span><strong>Estimate:</strong> ${estimate.docNo || estimate.id}</span>
+        <span><strong>Date:</strong> ${estimateDate}</span>
+        <span><strong>Job:</strong> ${estimate.id}</span>
+      </div>
+
+      <section class="mcr-estimate-section mcr-estimate-client">
+        <div><strong>Customer:</strong> ${estimate.customer || 'N/A'}<br><strong>Additional owner:</strong> ${estimate.coClient || 'N/A'}</div>
+        <div><strong>Project address:</strong> ${estimate.propertyAddress || 'N/A'}<br><strong>Mailing address:</strong> ${estimate.mailingAddress || 'N/A'}</div>
+        <div><strong>Phone:</strong> ${estimate.phone || 'N/A'} &nbsp; <strong>Email:</strong> ${estimate.email || 'N/A'}<br><strong>Representative:</strong> ${estimate.repName || 'N/A'} &nbsp; ${estimate.repPhone || ''} &nbsp; ${estimate.repEmail || ''}</div>
+        <div><strong>Salesperson MHIC license:</strong> ${estimate.repLicense || 'N/A'}</div>
+      </section>
+
+      <p class="mcr-estimate-intro">Thank you for the opportunity to serve you. We propose the following work for <strong>${estimate.project || 'the proposed project'}</strong>. This estimate is valid through <strong>${estimate.validUntil || 'the specified validity date'}</strong>.</p>
+
+      <section class="mcr-estimate-section">
+        <h3>Included scope and pricing</h3>
+        <table class="mcr-work-table">
+          <thead><tr><th>#</th><th>Work item and included scope</th><th>Quantity or basis</th><th>Amount</th></tr></thead>
+          <tbody>${workItems || '<tr><td colspan="4">No work items added</td></tr>'}</tbody>
+        </table>
+      </section>
+
+      <section class="mcr-estimate-section mcr-estimate-split">
+        <div>
+          <h3>Price summary</h3>
+          <div class="mcr-summary-row"><span>Included scope subtotal</span><strong>${money.format(summary.subtotal || estimate.subtotal || 0)}</strong></div>
+          <div class="mcr-summary-row"><span>Discount deducted</span><strong>${money.format(summary.discount || estimate.discount || 0)}</strong></div>
+          <div class="mcr-summary-row"><span>Taxes and fees</span><strong>${money.format(summary.tax || estimate.tax || 0)}</strong></div>
+          <div class="mcr-summary-row mcr-summary-total"><span>Total proposed price</span><strong>${money.format(summary.total || estimate.total || 0)}</strong></div>
         </div>
-      </div>
+        <div>
+          <h3>Materials and selections</h3>
+          <p>${estimate.materialsSelections || 'No selections identified.'}</p>
+        </div>
+      </section>
 
-      <div class="estimate-info-block">
-        <p class="eyebrow">Terms</p>
-        <p class="estimate-notes">${estimate.paymentTerms || termsText}</p>
-        ${estimate.exclusions ? `<p class="estimate-notes"><strong>Exclusions:</strong> ${estimate.exclusions}</p>` : ''}
-      </div>
+      <section class="mcr-estimate-section mcr-estimate-detail-grid">
+        <div><h3>Scope details</h3><p><strong>Allowances included:</strong> ${estimate.allowances || 'None stated'}<br><strong>Owner supplied materials / responsibilities:</strong> ${estimate.ownerItems || 'None stated'}<br><strong>Exclusions and limits:</strong> ${estimate.exclusions || 'None stated'}</p></div>
+        <div><h3>Optional work</h3><p>${estimate.options || 'No optional work identified.'}</p><small>Optional work is excluded from the total unless selected and expressly included in the signed contract.</small></div>
+      </section>
+
+      <section class="mcr-estimate-section">
+        <h3>Schedule and permits</h3>
+        <div class="mcr-estimate-detail-grid">
+          <div><p><strong>Approximate start:</strong> ${estimate.startDate || 'To be scheduled'}<br><strong>Approximate substantial completion:</strong> ${estimate.endDate || 'To be scheduled'}<br><strong>Expected duration:</strong> ${estimate.duration || 'To be determined'}</p></div>
+          <div><p><strong>Scheduling assumptions:</strong> ${estimate.scheduleNotes || 'To be agreed'}<br><strong>Permit responsibility and fees:</strong> ${estimate.permitTerms || 'As stated in the signed construction contract'}</p></div>
+        </div>
+      </section>
+
+      <section class="mcr-estimate-section">
+        <h3>Proposed payments and warranty</h3>
+        <table class="mcr-payment-table">
+          <thead><tr><th>Milestone</th><th>Amount</th><th>When payable</th></tr></thead>
+          <tbody>
+            <tr><td>Initial deposit</td><td>${money.format(estimate.deposit || 0)}</td><td>After both parties sign the construction contract</td></tr>
+            <tr><td>Progress payment</td><td>${money.format(estimate.progressPayment || 0)}</td><td>${estimate.progressTrigger || 'At the agreed progress milestone'}</td></tr>
+            <tr><td>Final payment</td><td>${money.format(estimate.finalPayment || 0)}</td><td>${estimate.finalTrigger || 'At completion and final walkthrough'}</td></tr>
+          </tbody>
+        </table>
+        <p class="mcr-legal">For Maryland home improvement work, no payment is collected before both parties sign, and the initial deposit may not exceed one third of the contract price.</p>
+        <p class="mcr-warranty"><strong>Proposed workmanship warranty:</strong> ${estimate.warrantyYears || 0} years for covered MCR installation defects, subject to the signed contract. Product warranties apply under the manufacturer's written terms.</p>
+      </section>
+
+      <section class="mcr-estimate-section mcr-estimate-customer-direction">
+        <h3>Customer direction</h3>
+        <p><strong>Selected options and requested revisions:</strong> ${estimate.estimateNotes || 'No revisions identified.'}</p>
+        <p>This estimate supports planning and preparation of the construction contract. Acknowledgment below authorizes MCR to prepare that contract. Work and payment are authorized through the separate contract signed by both parties.</p>
+        <div class="mcr-signature-row"><span><strong>Customer:</strong> ${estimate.customer || ''}</span><span>Signature: __________________________</span><span><strong>Date:</strong> __________________</span></div>
+      </section>
     </div>
-
-    <table class="estimate-table">
-      <thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr></thead>
-      <tbody>${items || '<tr><td colspan="4">No line items added</td></tr>'}</tbody>
-    </table>
-
-    <div class="estimate-customer-footer">Prepared for ${estimate.customer}${estimate.validUntil ? ` • Valid through ${estimate.validUntil}` : ''}</div>
-    ${estimate.validUntil ? `<div class="meta">Valid until ${estimate.validUntil}</div>` : ''}
   `;
   root.hidden = false;
   applyPermissions(currentRole);
@@ -703,7 +723,7 @@ async function editEstimate(estimateId) {
   setActiveTab('estimates');
   const form = document.getElementById('estimate-form');
   form.dataset.estimateId = estimate.id;
-  ['customer', 'phone', 'email', 'project', 'propertyAddress', 'roofType', 'roofArea', 'roofPitch', 'existingLayers', 'stories', 'warranty', 'validUntil', 'status', 'scope', 'exclusions', 'paymentTerms', 'discount', 'taxRate', 'notes'].forEach((field) => {
+  ['customer', 'phone', 'email', 'project', 'docNo', 'coClient', 'mailingAddress', 'repName', 'repPhone', 'repEmail', 'repLicense', 'propertyAddress', 'roofType', 'roofArea', 'roofPitch', 'existingLayers', 'stories', 'warranty', 'validUntil', 'status', 'scope', 'materialsSelections', 'allowances', 'ownerItems', 'exclusions', 'options', 'startDate', 'endDate', 'duration', 'scheduleNotes', 'permitTerms', 'paymentTerms', 'deposit', 'progressPayment', 'progressTrigger', 'finalPayment', 'finalTrigger', 'warrantyYears', 'estimateNotes', 'discount', 'taxRate', 'notes'].forEach((field) => {
     form.elements[field].value = estimate[field] ?? '';
   });
   const items = document.getElementById('estimate-line-items');

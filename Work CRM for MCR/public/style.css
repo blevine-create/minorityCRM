@@ -860,6 +860,203 @@ button, input, select {
   }
 }
 
+.mcr-estimate-document {
+  max-width: 900px;
+  margin: 0 auto;
+  color: #182230;
+  background: #fff;
+}
+
+.mcr-estimate-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.mcr-estimate-header {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  align-items: center;
+  gap: 24px;
+  border-bottom: 3px solid #d28e05;
+  padding-bottom: 12px;
+}
+
+.mcr-estimate-logo {
+  width: 220px;
+  height: auto;
+}
+
+.mcr-estimate-title {
+  text-align: right;
+}
+
+.mcr-estimate-title p {
+  margin: 0;
+  color: #202a38;
+  font-size: 1.45rem;
+  font-weight: 800;
+}
+
+.mcr-estimate-title span {
+  color: #687386;
+}
+
+.mcr-document-meta {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 12px 0;
+  font-size: 0.82rem;
+}
+
+.mcr-estimate-section {
+  margin-top: 14px;
+}
+
+.mcr-estimate-section h3 {
+  margin: 0 0 8px;
+  border-bottom: 1px solid #d9dde5;
+  padding-bottom: 5px;
+  color: #202a38;
+  font-size: 0.92rem;
+  text-transform: uppercase;
+}
+
+.mcr-estimate-client {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px 20px;
+  border: 1px solid #d9dde5;
+  padding: 10px;
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.mcr-estimate-intro {
+  font-size: 0.86rem;
+  line-height: 1.55;
+  margin: 12px 0 0;
+}
+
+.mcr-work-table,
+.mcr-payment-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.mcr-work-table th,
+.mcr-work-table td,
+.mcr-payment-table th,
+.mcr-payment-table td {
+  border: 1px solid #cfd4dc;
+  padding: 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.mcr-work-table th,
+.mcr-payment-table th {
+  background: #f1f3f6;
+  color: #202a38;
+}
+
+.mcr-work-number,
+.mcr-money,
+.mcr-work-table th:nth-child(n+3) {
+  text-align: right;
+}
+
+.mcr-table-note {
+  display: block;
+  color: #687386;
+  font-size: 0.74rem;
+  margin-top: 3px;
+}
+
+.mcr-estimate-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+
+.mcr-estimate-split > div,
+.mcr-estimate-detail-grid {
+  border: 1px solid #d9dde5;
+  padding: 10px;
+}
+
+.mcr-summary-row {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid #e5e7eb;
+  padding: 7px 0;
+}
+
+.mcr-summary-total {
+  border-bottom: 0;
+  border-top: 2px solid #202a38;
+  margin-top: 4px;
+  font-size: 1.05rem;
+}
+
+.mcr-estimate-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+
+.mcr-estimate-detail-grid h3 {
+  border: 0;
+  padding: 0;
+}
+
+.mcr-estimate-detail-grid p,
+.mcr-estimate-section > p {
+  margin: 0;
+  line-height: 1.55;
+  font-size: 0.82rem;
+}
+
+.mcr-legal,
+.mcr-warranty {
+  margin-top: 8px !important;
+}
+
+.mcr-estimate-customer-direction {
+  border: 1px solid #d9dde5;
+  padding: 10px;
+}
+
+.mcr-signature-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 0.7fr;
+  gap: 14px;
+  margin-top: 20px;
+  font-size: 0.82rem;
+}
+
+@media (max-width: 768px) {
+  .mcr-estimate-header,
+  .mcr-estimate-split,
+  .mcr-estimate-detail-grid,
+  .mcr-estimate-client,
+  .mcr-signature-row {
+    grid-template-columns: 1fr;
+  }
+
+  .mcr-estimate-header {
+    grid-template-columns: 160px 1fr;
+  }
+
+  .mcr-estimate-logo {
+    width: 160px;
+  }
+}
+
 @media print {
   body * {
     visibility: hidden;
@@ -884,8 +1081,13 @@ button, input, select {
     background: white;
   }
 
-  #estimate-detail .estimate-detail-actions {
+  #estimate-detail .estimate-detail-actions,
+  #estimate-detail .mcr-estimate-toolbar {
     display: none;
+  }
+
+  #estimate-detail .mcr-estimate-document {
+    max-width: none;
   }
 
   #estimate-detail .estimate-customer-footer {

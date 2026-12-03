@@ -224,6 +224,34 @@
                     <input name="project" placeholder="Roof replacement / repair / install" required />
                   </label>
                   <label class="field-label">
+                    <span>Estimate number</span>
+                    <input name="docNo" placeholder="Document number" />
+                  </label>
+                  <label class="field-label">
+                    <span>Additional owner / co-client</span>
+                    <input name="coClient" placeholder="Additional owner name" />
+                  </label>
+                  <label class="field-label">
+                    <span>Mailing address</span>
+                    <input name="mailingAddress" placeholder="Client mailing address" />
+                  </label>
+                  <label class="field-label">
+                    <span>MCR representative</span>
+                    <input name="repName" placeholder="Representative name" />
+                  </label>
+                  <label class="field-label">
+                    <span>Representative phone</span>
+                    <input name="repPhone" type="tel" placeholder="Representative phone" />
+                  </label>
+                  <label class="field-label">
+                    <span>Representative email</span>
+                    <input name="repEmail" type="email" placeholder="Representative email" />
+                  </label>
+                  <label class="field-label">
+                    <span>MHIC license</span>
+                    <input name="repLicense" placeholder="Salesperson MHIC license number" />
+                  </label>
+                  <label class="field-label">
                     <span>Property address</span>
                     <input name="propertyAddress" placeholder="Street, city, state, ZIP" />
                   </label>
@@ -280,14 +308,49 @@
                 </label>
                 <div class="form-grid">
                   <label class="field-label">
+                    <span>Materials and selections</span>
+                    <textarea name="materialsSelections" rows="2" placeholder="Describe included materials, colors, profiles, or selections."></textarea>
+                  </label>
+                  <label class="field-label">
+                    <span>Allowances included</span>
+                    <textarea name="allowances" rows="2" placeholder="State included allowances."></textarea>
+                  </label>
+                  <label class="field-label">
+                    <span>Owner supplied items / responsibilities</span>
+                    <textarea name="ownerItems" rows="2" placeholder="Describe owner-supplied materials and responsibilities."></textarea>
+                  </label>
+                  <label class="field-label">
                     <span>Exclusions</span>
                     <textarea name="exclusions" rows="2" placeholder="Repairs or services not included in this estimate."></textarea>
+                  </label>
+                  <label class="field-label">
+                    <span>Optional work</span>
+                    <textarea name="options" rows="2" placeholder="Optional work excluded unless selected."></textarea>
                   </label>
                   <label class="field-label">
                     <span>Payment terms</span>
                     <textarea name="paymentTerms" rows="2" placeholder="Deposit, progress payments, and final payment terms."></textarea>
                   </label>
                 </div>
+                <div class="form-grid">
+                  <label class="field-label"><span>Approximate start</span><input name="startDate" type="date" /></label>
+                  <label class="field-label"><span>Approximate completion</span><input name="endDate" type="date" /></label>
+                  <label class="field-label"><span>Expected duration</span><input name="duration" placeholder="Example: 5 working days" /></label>
+                  <label class="field-label"><span>Scheduling assumptions</span><input name="scheduleNotes" placeholder="Weather and access assumptions" /></label>
+                  <label class="field-label"><span>Permit responsibility and fees</span><input name="permitTerms" placeholder="Permit responsibility and fees" /></label>
+                  <label class="field-label"><span>Workmanship warranty (years)</span><input name="warrantyYears" type="number" min="0" step="1" placeholder="0" /></label>
+                </div>
+                <div class="form-grid">
+                  <label class="field-label"><span>Initial deposit ($)</span><input name="deposit" type="number" min="0" step="0.01" placeholder="0.00" /></label>
+                  <label class="field-label"><span>Progress payment ($)</span><input name="progressPayment" type="number" min="0" step="0.01" placeholder="0.00" /></label>
+                  <label class="field-label"><span>Progress trigger</span><input name="progressTrigger" placeholder="When progress payment is due" /></label>
+                  <label class="field-label"><span>Final payment ($)</span><input name="finalPayment" type="number" min="0" step="0.01" placeholder="0.00" /></label>
+                  <label class="field-label"><span>Final trigger</span><input name="finalTrigger" placeholder="When final payment is due" /></label>
+                </div>
+                <label class="field-label full-width-field">
+                  <span>Selected options / requested revisions</span>
+                  <textarea name="estimateNotes" rows="2" placeholder="Options selected and revisions requested."></textarea>
+                </label>
                 <div class="line-items-header">
                   <div>
                     <strong>Line items</strong>
