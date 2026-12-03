@@ -259,7 +259,6 @@ function renderEstimateDetail(estimate) {
       </div>
 
       <header class="mcr-estimate-header">
-        <img src="mcr-estimate-logo.png" alt="MCR Construction and Restoration" class="mcr-estimate-logo" />
         <div class="mcr-estimate-title">
           <p>MCR Project Estimate</p>
           <span>Proposed scope and pricing</span>

@@ -106,15 +106,18 @@ button, input, select {
   margin-bottom: 30px;
 }
 
-.brand-mark {
+.brand-logo {
   width: 52px;
   height: 52px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, #34d399, #10b981);
-  display: grid;
-  place-items: center;
-  font-weight: 700;
-  color: #052e16;
+  object-fit: contain;
+  flex: 0 0 52px;
+}
+
+.login-card .brand-logo {
+  width: 76px;
+  height: 76px;
+  margin: 0 auto 16px;
+  display: block;
 }
 
 .brand h1 {
@@ -1053,7 +1056,7 @@ button, input, select {
   }
 
   .mcr-estimate-logo {
-    width: 160px;
+    display: none;
   }
 }
 
