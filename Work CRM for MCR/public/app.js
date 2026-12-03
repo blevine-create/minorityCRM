@@ -59,7 +59,93 @@ function renderOverview(data) {
     .join('');
 }
 
+let allLeads = [];
+
+function renderLeadCards(leads) {
+  const root = document.getElementById('lead-list-full');
+  if (!root) return;
+
+  root.innerHTML = leads
+    .map((lead) => `
+      <article class="lead-directory-card">
+        <div class="lead-directory-heading">
+          <div>
+            <strong>${escapeHtml(lead.customer)}</strong>
+            <div class="meta">${escapeHtml(lead.phone)}${lead.source ? ` • ${escapeHtml(lead.source)}` : ''}</div>
+          </div>
+          <span class="badge">${escapeHtml(normalizeLeadStage(lead.stage))}</span>
+        </div>
+        <div class="lead-directory-grid">
+          <div><span>Project value</span><strong>${money.format(Number(lead.value) || 0)}</strong></div>
+          <div><span>Status</span><strong>${escapeHtml(lead.status || 'New')}</strong></div>
+          <div><span>Next action</span><strong>${escapeHtml(lead.nextAction || 'Follow up')}</strong></div>
+          <div><span>Added</span><strong>${lead.createdAt ? new Date(lead.createdAt).toLocaleDateString() : 'Unknown'}</strong></div>
+        </div>
+        <div class="lead-directory-actions">
+          <button class="primary-btn convert-lead-customer" data-id="${escapeHtml(lead.id)}" type="button">Send to Customers</button>
+          <button class="secondary-btn edit-lead" data-id="${escapeHtml(lead.id)}" type="button">Edit</button>
+          <button class="danger-btn delete-lead" data-id="${escapeHtml(lead.id)}" type="button">Delete</button>
+        </div>
+      </article>
+    `).join('') || '<p class="pipeline-empty">No leads match the current filters.</p>';
+}
+
+function populateLeadFilters(leads) {
+  const stageSelect = document.getElementById('lead-stage-filter');
+  const statusSelect = document.getElementById('lead-status-filter');
+  if (!stageSelect || !statusSelect) return;
+
+  const stages = [...new Set(leads.map((lead) => normalizeLeadStage(lead.stage)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const statuses = [...new Set(leads.map((lead) => String(lead.status || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const stageValue = stageSelect.value;
+  const statusValue = statusSelect.value;
+  stageSelect.innerHTML = '<option value="">All stages</option>' + stages.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');
+  statusSelect.innerHTML = '<option value="">All statuses</option>' + statuses.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');
+  if (stages.includes(stageValue)) stageSelect.value = stageValue;
+  if (statuses.includes(statusValue)) statusSelect.value = statusValue;
+}
+
+function applyLeadFilters() {
+  const search = (document.getElementById('lead-search')?.value || '').toLowerCase().trim();
+  const stage = document.getElementById('lead-stage-filter')?.value || '';
+  const status = document.getElementById('lead-status-filter')?.value || '';
+  const sort = document.getElementById('lead-sort')?.value || 'newest';
+
+  const filtered = allLeads.filter((lead) => {
+    const searchable = [lead.customer, lead.phone, lead.source, lead.nextAction, lead.status, lead.stage]
+      .map((value) => String(value || '').toLowerCase()).join(' ');
+    if (search && !searchable.includes(search)) return false;
+    if (stage && normalizeLeadStage(lead.stage) !== stage) return false;
+    if (status && String(lead.status || '') !== status) return false;
+    return true;
+  }).sort((a, b) => {
+    if (sort === 'name') return String(a.customer || '').localeCompare(String(b.customer || ''));
+    if (sort === 'value-desc') return Number(b.value || 0) - Number(a.value || 0);
+    if (sort === 'value-asc') return Number(a.value || 0) - Number(b.value || 0);
+    const difference = (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0);
+    return sort === 'oldest' ? difference : -difference;
+  });
+
+  document.getElementById('lead-results-meta').textContent = `${filtered.length} of ${allLeads.length} leads`;
+  renderLeadCards(filtered);
+}
+
+function clearLeadFilters() {
+  document.getElementById('lead-search').value = '';
+  document.getElementById('lead-stage-filter').value = '';
+  document.getElementById('lead-status-filter').value = '';
+  document.getElementById('lead-sort').value = 'newest';
+  applyLeadFilters();
+}
+
 function renderLeads(leads, targetId = 'leads') {
+  if (targetId === 'lead-list-full') {
+    allLeads = Array.isArray(leads) ? leads : [];
+    populateLeadFilters(allLeads);
+    applyLeadFilters();
+    return;
+  }
+
   const root = document.getElementById(targetId);
   if (!root) return;
 
@@ -951,12 +1037,32 @@ document.getElementById('lead-form-full').addEventListener('submit', async (even
   setActiveTab('leads');
 });
 
-document.querySelectorAll('.table-list, #lead-pipeline').forEach((list) => {
-  list.addEventListener('click', (event) => {
+async function convertLeadToCustomer(leadId) {
+  if (!window.confirm('Send this lead to the Customers page? The lead will remain in Leads.')) return;
+  const response = await fetch(`/api/leads/${leadId}/convert-to-customer`, { method: 'POST' });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || 'Failed to send lead to Customers');
+  }
+  await response.json();
+  await loadDashboard();
+  setActiveTab('customers');
+}
+
+document.querySelectorAll('.table-list, #lead-pipeline, #lead-list-full').forEach((list) => {
+  list.addEventListener('click', async (event) => {
     const button = event.target.closest('.edit-lead');
     if (button) editLead(button.dataset.id);
     const deleteButton = event.target.closest('.delete-lead');
     if (deleteButton) deleteLead(deleteButton.dataset.id);
+    const convertButton = event.target.closest('.convert-lead-customer');
+    if (convertButton) {
+      try {
+        await convertLeadToCustomer(convertButton.dataset.id);
+      } catch (error) {
+        alert(error.message);
+      }
+    }
   });
 });
 
@@ -1004,6 +1110,11 @@ document.getElementById('estimate-line-items')?.addEventListener('click', (event
 });
 document.getElementById('estimate-form')?.addEventListener('input', updateEstimateTotal);
 document.getElementById('run-report')?.addEventListener('click', runReport);
+['lead-search','lead-stage-filter','lead-status-filter','lead-sort'].forEach((id) => {
+  document.getElementById(id)?.addEventListener(id === 'lead-search' ? 'input' : 'change', applyLeadFilters);
+});
+document.getElementById('clear-lead-filters')?.addEventListener('click', clearLeadFilters);
+
 ['customer-search','customer-status-filter','customer-stage-filter','customer-assignee-filter','customer-month-filter','customer-sort'].forEach((id) => {
   document.getElementById(id)?.addEventListener(id === 'customer-search' ? 'input' : 'change', applyCustomerFilters);
 });

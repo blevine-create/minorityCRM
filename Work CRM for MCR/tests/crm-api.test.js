@@ -48,6 +48,39 @@ test('GET /api/overview returns overview data', async () => {
   }
 });
 
+test('a lead can be sent to customers without deleting the lead', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await login(port);
+    const leadResponse = await fetch(`http://127.0.0.1:${port}/api/leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ customer: 'Converted Lead', phone: '555-1234', source: 'Website', value: 8000, stage: 'Estimate Sent', nextAction: 'Prepare estimate' })
+    });
+    const lead = await leadResponse.json();
+
+    const convertResponse = await fetch(`http://127.0.0.1:${port}/api/leads/${lead.id}/convert-to-customer`, {
+      method: 'POST',
+      headers: { Cookie: cookie }
+    });
+    const converted = await convertResponse.json();
+
+    assert.equal(convertResponse.status, 201);
+    assert.equal(converted.updated, false);
+    assert.equal(converted.customer.name, 'Converted Lead');
+
+    const leads = await (await fetch(`http://127.0.0.1:${port}/api/leads`, { headers: { Cookie: cookie } })).json();
+    const customers = await (await fetch(`http://127.0.0.1:${port}/api/customers`, { headers: { Cookie: cookie } })).json();
+    assert.ok(leads.some((item) => String(item.id) === String(lead.id)));
+    assert.ok(customers.some((item) => String(item.id) === String(converted.customer.id)));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('lead stages are restricted to the approved pipeline list', async () => {
   assert.equal(LEAD_PIPELINE_STAGES.length, 13);
   assert.equal(normalizeLeadStage('estimate is needed'), 'Estimate is Needed');

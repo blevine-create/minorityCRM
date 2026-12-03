@@ -591,6 +591,55 @@ function createApp(options = {}) {
     res.status(201).json(lead);
   });
 
+  app.post('/api/leads/:id/convert-to-customer', async (req, res) => {
+    const lead = state.leads.find((item) => String(item.id) === req.params.id);
+    if (!lead) return res.status(404).json({ error: 'Lead not found' });
+
+    const existing = state.customers.find((customer) => {
+      const samePhone = lead.phone && customer.phone && String(lead.phone).replace(/\D/g, '') === String(customer.phone).replace(/\D/g, '');
+      const sameEmail = lead.email && customer.email && String(lead.email).toLowerCase() === String(customer.email).toLowerCase();
+      const sameName = String(lead.customer || '').trim().toLowerCase() === String(customer.name || '').trim().toLowerCase();
+      return samePhone || sameEmail || (sameName && lead.phone && String(customer.phone || '').trim() === String(lead.phone).trim());
+    });
+
+    const customerData = {
+      id: existing?.id || Date.now(),
+      createdAt: existing?.createdAt || lead.createdAt || new Date().toISOString(),
+      name: lead.customer || existing?.name || 'New customer',
+      phone: lead.phone || existing?.phone || '',
+      email: lead.email || existing?.email || '',
+      address: existing?.address || '',
+      city: existing?.city || '',
+      state: existing?.state || '',
+      zip: existing?.zip || '',
+      notes: existing?.notes ? `${existing.notes}\n\nConverted from lead: ${lead.nextAction || 'Follow up'}` : `Converted from lead. Source: ${lead.source || 'Unknown'}. Next action: ${lead.nextAction || 'Follow up'}`,
+      status: 'Active',
+      assignee: existing?.assignee || '',
+      opportunityStatus: lead.status || existing?.opportunityStatus || 'Open',
+      opportunityStage: normalizeLeadStage(lead.stage),
+      opportunityLastModified: new Date().toISOString(),
+      opportunityValue: Number(lead.value) || existing?.opportunityValue || 0,
+      dateCreated: lead.createdAt || existing?.dateCreated || '',
+      sourceMonth: existing?.sourceMonth || '',
+      sourceWorkbook: existing?.sourceWorkbook || '',
+      assignedUsers: existing?.assignedUsers || [],
+      convertedFromLeadId: lead.id,
+      convertedAt: new Date().toISOString()
+    };
+
+    if (existing) {
+      Object.assign(existing, customerData);
+      addAuditEvent(state, req.user, 'converted lead to customer', 'customer', existing);
+      await storage.save();
+      return res.json({ customer: existing, updated: true });
+    }
+
+    state.customers.unshift(customerData);
+    addAuditEvent(state, req.user, 'converted lead to customer', 'customer', customerData);
+    await storage.save();
+    res.status(201).json({ customer: customerData, updated: false });
+  });
+
   app.put('/api/leads/:id', async (req, res) => {
     const lead = state.leads.find((item) => String(item.id) === req.params.id);
     if (!lead) return res.status(404).json({ error: 'Lead not found' });

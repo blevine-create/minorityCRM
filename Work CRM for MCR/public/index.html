@@ -115,7 +115,21 @@
               <h3>Lead list</h3>
               <span>Manage pipeline</span>
             </div>
-            <div id="lead-list-full" class="table-list"></div>
+            <div class="lead-toolbar">
+              <input id="lead-search" type="search" placeholder="Search name, phone, source, or notes" aria-label="Search leads" />
+              <select id="lead-stage-filter" aria-label="Filter leads by stage"><option value="">All stages</option></select>
+              <select id="lead-status-filter" aria-label="Filter leads by status"><option value="">All statuses</option></select>
+              <select id="lead-sort" aria-label="Sort leads">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="name">Name A-Z</option>
+                <option value="value-desc">Highest value</option>
+                <option value="value-asc">Lowest value</option>
+              </select>
+              <button class="secondary-btn" id="clear-lead-filters" type="button">Clear filters</button>
+            </div>
+            <div class="lead-results-meta" id="lead-results-meta">0 leads</div>
+            <div id="lead-list-full" class="lead-directory"></div>
           </div>
           <div class="panel form-panel">
             <div class="panel-header">
