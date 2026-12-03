@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
+const XLSX = require('xlsx');
 
 const defaultState = {
   leads: [],
@@ -125,6 +126,89 @@ function saveState(filePath, state) {
   }
 
   fs.writeFileSync(filePath, JSON.stringify(state, null, 2));
+}
+
+function cleanText(value) {
+  return String(value ?? '').trim();
+}
+
+function parseSpreadsheetValue(value) {
+  const numeric = Number(String(value ?? '').replace(/[^0-9.-]/g, ''));
+  return Number.isFinite(numeric) ? numeric : 0;
+}
+
+function customerIdentity(customer) {
+  return [
+    cleanText(customer.name).toLowerCase(),
+    cleanText(customer.email).toLowerCase(),
+    cleanText(customer.phone)
+  ].join('|');
+}
+
+function importWorkbookCustomers(state, workbookPath) {
+  if (!fs.existsSync(workbookPath)) return { added: 0, updated: 0, skipped: 0 };
+
+  const workbook = XLSX.readFile(workbookPath, { cellDates: true });
+  const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'November', 'December'];
+  const existingByIdentity = new Map(state.customers.map((customer) => [customerIdentity(customer), customer]));
+  let added = 0;
+  let updated = 0;
+  let skipped = 0;
+
+  monthNames.forEach((month) => {
+    const sheet = workbook.Sheets[month];
+    if (!sheet) return;
+
+    XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false }).forEach((row) => {
+      const name = cleanText(row.Customer);
+      if (!name) {
+        skipped += 1;
+        return;
+      }
+
+      const customer = {
+        name,
+        phone: cleanText(row['Phone Number']),
+        email: cleanText(row['Email Address']),
+        address: cleanText(row['Street Address']),
+        city: cleanText(row.City),
+        state: cleanText(row['State/Country']),
+        zip: cleanText(row['Zip Code']),
+        notes: cleanText(row.Notes),
+        status: cleanText(row['Opportunity Status']) || 'Active',
+        assignee: cleanText(row.Assignee),
+        opportunityStatus: cleanText(row['Opportunity Status']),
+        opportunityStage: cleanText(row['Opportunity Stage']),
+        opportunityLastModified: cleanText(row['Opportunity Last Modified']),
+        opportunityValue: parseSpreadsheetValue(row['$ Value']),
+        dateCreated: cleanText(row['Date Created']),
+        sourceMonth: month,
+        sourceWorkbook: 'MCR Spreadsheet 2026.xlsx'
+      };
+      const identity = customerIdentity(customer);
+      const existing = existingByIdentity.get(identity);
+
+      if (existing) {
+        Object.assign(existing, customer, {
+          notes: customer.notes || existing.notes || '',
+          assignedUsers: existing.assignedUsers || []
+        });
+        updated += 1;
+      } else {
+        const imported = {
+          id: `${month}-${Date.now()}-${added + 1}`,
+          createdAt: customer.dateCreated || new Date().toISOString(),
+          assignedUsers: [],
+          ...customer
+        };
+        state.customers.unshift(imported);
+        existingByIdentity.set(identity, imported);
+        added += 1;
+      }
+    });
+  });
+
+  return { added, updated, skipped };
 }
 
 function createStorage(persistFile, state) {
@@ -361,6 +445,12 @@ function createApp(options = {}) {
   const state = JSON.parse(JSON.stringify(defaultState));
   const storage = createStorage(persistFile, state);
   app.locals.ready = storage.ready;
+  if (options.importWorkbook) {
+    app.locals.ready = storage.ready.then(async () => {
+      importWorkbookCustomers(state, options.workbookPath);
+      await storage.save();
+    });
+  }
   app.locals.closeStorage = storage.close;
   const sessions = new Set();
   const users = loadUsers();
@@ -607,8 +697,19 @@ function createApp(options = {}) {
       phone: req.body.phone || '',
       email: req.body.email || '',
       address: req.body.address || '',
+      city: req.body.city || '',
+      state: req.body.state || '',
+      zip: req.body.zip || '',
       notes: req.body.notes || '',
       status: req.body.status || 'Active',
+      assignee: req.body.assignee || '',
+      opportunityStatus: req.body.opportunityStatus || '',
+      opportunityStage: req.body.opportunityStage || '',
+      opportunityLastModified: req.body.opportunityLastModified || '',
+      opportunityValue: Number(req.body.opportunityValue) || 0,
+      dateCreated: req.body.dateCreated || '',
+      sourceMonth: req.body.sourceMonth || '',
+      sourceWorkbook: req.body.sourceWorkbook || '',
       assignedUsers: normalizeAssignedUsers(req.body.assignedUsers, users)
     };
 
@@ -627,8 +728,19 @@ function createApp(options = {}) {
       phone: req.body.phone || '',
       email: req.body.email || '',
       address: req.body.address || '',
+      city: req.body.city || '',
+      state: req.body.state || '',
+      zip: req.body.zip || '',
       notes: req.body.notes || '',
       status: req.body.status || 'Active',
+      assignee: req.body.assignee || '',
+      opportunityStatus: req.body.opportunityStatus || '',
+      opportunityStage: req.body.opportunityStage || '',
+      opportunityLastModified: req.body.opportunityLastModified || '',
+      opportunityValue: Number(req.body.opportunityValue) || 0,
+      dateCreated: req.body.dateCreated || '',
+      sourceMonth: req.body.sourceMonth || '',
+      sourceWorkbook: req.body.sourceWorkbook || '',
       assignedUsers: req.body.assignedUsers === undefined
         ? customer.assignedUsers || []
         : normalizeAssignedUsers(req.body.assignedUsers, users)
@@ -686,7 +798,10 @@ function createApp(options = {}) {
 
 if (require.main === module) {
   const PORT = process.env.PORT || 3000;
-  const app = createApp();
+  const app = createApp({
+    importWorkbook: true,
+    workbookPath: path.join(__dirname, 'MCR Spreadsheet 2026.xlsx')
+  });
   app.locals.ready
     .then(() => app.listen(PORT, () => {
       console.log(`MCR CRM running on http://localhost:${PORT}`);
@@ -697,4 +812,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { buildEstimate, createApp, getOverview, getReport, isWithinDateRange, loadState, defaultState };
+module.exports = { buildEstimate, createApp, getOverview, getReport, isWithinDateRange, loadState, defaultState, importWorkbookCustomers };

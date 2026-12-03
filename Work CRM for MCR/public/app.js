@@ -407,7 +407,10 @@ function renderCustomers(customers) {
           <strong>${customer.name}</strong>
           <div class="meta">${customer.phone}</div>
           <div class="meta">${customer.email || 'No email'} • ${customer.status}</div>
-          <div class="meta">${customer.address || 'No address saved'}</div>
+          <div class="meta">${customer.address || 'No address saved'}${customer.city ? ` • ${customer.city}` : ''}${customer.state ? `, ${customer.state}` : ''}${customer.zip ? ` ${customer.zip}` : ''}</div>
+          <div class="meta">${customer.sourceMonth ? `${customer.sourceMonth} spreadsheet` : 'Manual customer'}${customer.assignee ? ` • Assignee: ${escapeHtml(customer.assignee)}` : ''}</div>
+          ${customer.opportunityStatus || customer.opportunityStage ? `<div class="meta">${customer.opportunityStatus ? escapeHtml(customer.opportunityStatus) : ''}${customer.opportunityStage ? ` • ${escapeHtml(customer.opportunityStage)}` : ''}</div>` : ''}
+          ${customer.opportunityValue ? `<div class="meta"><strong>Opportunity:</strong> ${money.format(customer.opportunityValue)}</div>` : ''}
           <div class="meta"><strong>Assigned users:</strong> ${assignmentLabel}</div>
           <button class="secondary-btn edit-customer" data-id="${customer.id}" type="button">Edit</button>
           <button class="danger-btn delete-customer" data-id="${customer.id}" type="button">Delete</button>
@@ -929,7 +932,7 @@ document.getElementById('customers')?.addEventListener('click', async (event) =>
   if (!selected) return;
   const form = document.getElementById('customer-form');
   form.dataset.customerId = selected.id;
-  ['name', 'phone', 'email', 'address', 'notes', 'status'].forEach((field) => {
+  ['name', 'phone', 'email', 'address', 'city', 'state', 'zip', 'notes', 'status', 'assignee', 'opportunityStatus', 'opportunityStage', 'opportunityLastModified', 'opportunityValue', 'dateCreated', 'sourceMonth', 'sourceWorkbook'].forEach((field) => {
     form.elements[field].value = selected[field] || '';
   });
   const assignedUsers = new Set(Array.isArray(selected.assignedUsers) ? selected.assignedUsers : []);

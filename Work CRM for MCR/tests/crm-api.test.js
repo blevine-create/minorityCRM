@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('node:path');
 
 const { createApp } = require('../server');
 
@@ -255,6 +256,32 @@ test('customers can be added and edited', async () => {
     assert.equal(userResponse.status, 200);
     assert.ok(users.some((user) => user.username === 'Anton'));
     assert.ok(users.every((user) => !Object.hasOwn(user, 'password')));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('startup imports unique spreadsheet customers with opportunity metadata', async () => {
+  const app = createApp({
+    persistFile: ':memory:',
+    importWorkbook: true,
+    workbookPath: path.join(__dirname, '..', 'MCR Spreadsheet 2026.xlsx')
+  });
+  const server = app.listen(0);
+
+  try {
+    await app.locals.ready;
+    const port = server.address().port;
+    const cookie = await login(port);
+    const response = await fetch(`http://127.0.0.1:${port}/api/customers`, {
+      headers: { Cookie: cookie }
+    });
+    const customers = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(customers.length, 91);
+    assert.ok(customers.every((customer) => customer.sourceWorkbook === 'MCR Spreadsheet 2026.xlsx'));
+    assert.ok(customers.some((customer) => customer.assignee));
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
