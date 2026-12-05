@@ -48,6 +48,40 @@ test('GET /api/overview returns overview data', async () => {
   }
 });
 
+test('an estimate can create a searchable contract draft', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await login(port);
+    const estimateResponse = await fetch(`http://127.0.0.1:${port}/api/estimates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ customer: 'Contract Customer', email: 'contract@example.com', project: 'Roof Contract', propertyAddress: '123 Contract Ave', lineItems: [{ description: 'Roof', quantity: 1, unitPrice: 5000 }], status: 'Approved' })
+    });
+    const estimate = await estimateResponse.json();
+
+    const contractResponse = await fetch(`http://127.0.0.1:${port}/api/contracts/from-estimate/${estimate.id}`, {
+      method: 'POST',
+      headers: { Cookie: cookie }
+    });
+    const contract = await contractResponse.json();
+
+    assert.equal(contractResponse.status, 201);
+    assert.equal(contract.estimateId, estimate.id);
+    assert.equal(contract.customer, 'Contract Customer');
+    assert.equal(contract.total, 5000);
+
+    const listResponse = await fetch(`http://127.0.0.1:${port}/api/contracts`, { headers: { Cookie: cookie } });
+    const contracts = await listResponse.json();
+    assert.equal(listResponse.status, 200);
+    assert.ok(contracts.some((item) => String(item.id) === String(contract.id)));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('lead stages are restricted to the approved pipeline list', async () => {
   assert.equal(LEAD_PIPELINE_STAGES.length, 13);
   assert.equal(normalizeLeadStage('estimate is needed'), 'Estimate is Needed');

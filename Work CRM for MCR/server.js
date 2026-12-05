@@ -9,6 +9,7 @@ const defaultState = {
   leads: [],
   jobs: [],
   estimates: [],
+  contracts: [],
   customers: [],
   auditLog: []
 };
@@ -111,6 +112,7 @@ function loadState(filePath) {
       leads: Array.isArray(parsed.leads) ? parsed.leads : defaultState.leads,
       jobs: Array.isArray(parsed.jobs) ? parsed.jobs : defaultState.jobs,
       estimates: Array.isArray(parsed.estimates) ? parsed.estimates : defaultState.estimates,
+      contracts: Array.isArray(parsed.contracts) ? parsed.contracts : defaultState.contracts,
       customers: Array.isArray(parsed.customers) ? parsed.customers : defaultState.customers,
       auditLog: Array.isArray(parsed.auditLog) ? parsed.auditLog : defaultState.auditLog
     };
@@ -629,6 +631,82 @@ function createApp(options = {}) {
     addAuditEvent(state, req.user, 'deleted', 'job', job);
     await storage.save();
     res.json({ deleted: true, id: job.id });
+  });
+
+  app.get('/api/contracts', async (req, res) => {
+    res.json(state.contracts);
+  });
+
+  app.post('/api/contracts/from-estimate/:estimateId', async (req, res) => {
+    const estimate = state.estimates.find((item) => String(item.id) === req.params.estimateId);
+    if (!estimate) return res.status(404).json({ error: 'Estimate not found' });
+
+    const existing = state.contracts.find((contract) => String(contract.estimateId) === req.params.estimateId);
+    if (existing) return res.json(existing);
+
+    const contract = {
+      id: Date.now(),
+      createdAt: new Date().toISOString(),
+      estimateId: estimate.id,
+      docNo: `MCR-C-${String(Date.now()).slice(-8)}`,
+      status: 'Draft',
+      customer: estimate.customer || '',
+      email: estimate.email || '',
+      phone: estimate.phone || '',
+      coClient: estimate.coClient || '',
+      mailingAddress: estimate.mailingAddress || estimate.propertyAddress || '',
+      propertyAddress: estimate.propertyAddress || '',
+      project: estimate.project || 'Roofing project',
+      scope: estimate.scope || '',
+      lineItems: JSON.parse(JSON.stringify(estimate.lineItems || [])),
+      subtotal: estimate.subtotal || 0,
+      discount: estimate.discount || 0,
+      taxRate: estimate.taxRate || 0,
+      tax: estimate.tax || 0,
+      total: estimate.total || 0,
+      allowances: estimate.allowances || '',
+      ownerItems: estimate.ownerItems || '',
+      exclusions: estimate.exclusions || '',
+      options: estimate.options || '',
+      startDate: estimate.startDate || '',
+      endDate: estimate.endDate || '',
+      duration: estimate.duration || '',
+      scheduleNotes: estimate.scheduleNotes || '',
+      permitTerms: estimate.permitTerms || '',
+      deposit: estimate.deposit || 0,
+      progressPayment: estimate.progressPayment || 0,
+      progressTrigger: estimate.progressTrigger || '',
+      finalPayment: estimate.finalPayment || 0,
+      finalTrigger: estimate.finalTrigger || '',
+      warrantyYears: estimate.warrantyYears || 0,
+      attachments: estimate.attachments || '',
+      specialTerms: estimate.specialTerms || '',
+      estimateNotes: estimate.estimateNotes || '',
+      signatureStatus: 'Not sent'
+    };
+
+    state.contracts.unshift(contract);
+    addAuditEvent(state, req.user, 'created contract from estimate', 'contract', contract);
+    await storage.save();
+    res.status(201).json(contract);
+  });
+
+  app.put('/api/contracts/:id', async (req, res) => {
+    const contract = state.contracts.find((item) => String(item.id) === req.params.id);
+    if (!contract) return res.status(404).json({ error: 'Contract not found' });
+    Object.assign(contract, req.body, { id: contract.id, estimateId: contract.estimateId, createdAt: contract.createdAt, updatedAt: new Date().toISOString() });
+    addAuditEvent(state, req.user, 'updated', 'contract', contract);
+    await storage.save();
+    res.json(contract);
+  });
+
+  app.delete('/api/contracts/:id', async (req, res) => {
+    const index = state.contracts.findIndex((item) => String(item.id) === req.params.id);
+    if (index === -1) return res.status(404).json({ error: 'Contract not found' });
+    const [contract] = state.contracts.splice(index, 1);
+    addAuditEvent(state, req.user, 'deleted', 'contract', contract);
+    await storage.save();
+    res.json({ deleted: true, id: contract.id });
   });
 
   app.post('/api/estimates', async (req, res) => {

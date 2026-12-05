@@ -1096,6 +1096,26 @@ button, input, select {
   }
 }
 
+.contract-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.contract-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.contract-card .action-row {
+  margin-top: auto;
+}
+
+.contract-document {
+  max-width: 900px;
+}
+
 @media print {
   body * {
     visibility: hidden;

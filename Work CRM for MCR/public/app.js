@@ -375,6 +375,7 @@ function renderEstimateDetail(estimate) {
       <div class="mcr-estimate-toolbar">
         <span class="badge">${estimate.status}</span>
         <button class="primary-btn convert-estimate" data-id="${estimate.id}" type="button">Create job</button>
+        <button class="primary-btn create-contract" data-id="${estimate.id}" type="button">Create Contract</button>
         <button class="secondary-btn email-estimate" type="button">Send to customer</button>
         <button class="primary-btn print-estimate" type="button">Print / Save PDF</button>
       </div>
@@ -461,6 +462,125 @@ function renderEstimateDetail(estimate) {
   root.hidden = false;
   applyPermissions(currentRole);
   root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+let allContracts = [];
+
+function renderContracts(contracts) {
+  allContracts = Array.isArray(contracts) ? contracts : [];
+  applyContractFilters();
+}
+
+function getFilteredContracts() {
+  const search = (document.getElementById('contract-search')?.value || '').toLowerCase().trim();
+  const status = document.getElementById('contract-status-filter')?.value || '';
+  return allContracts.filter((contract) => {
+    const searchable = [contract.docNo, contract.customer, contract.email, contract.phone, contract.propertyAddress, contract.project]
+      .map((value) => String(value || '').toLowerCase()).join(' ');
+    return (!search || searchable.includes(search)) && (!status || contract.status === status);
+  }).sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+}
+
+function applyContractFilters() {
+  const contracts = getFilteredContracts();
+  const meta = document.getElementById('contract-results-meta');
+  if (meta) meta.textContent = `${contracts.length} of ${allContracts.length} contracts`;
+
+  const root = document.getElementById('contracts-list');
+  if (!root) return;
+  root.innerHTML = contracts.map((contract) => `
+    <article class="customer-card contract-card">
+      <strong>${escapeHtml(contract.docNo)}</strong>
+      <div class="meta">${escapeHtml(contract.customer || 'Unknown customer')} • ${escapeHtml(contract.project || 'Construction contract')}</div>
+      <div class="meta">${escapeHtml(contract.propertyAddress || 'No project address')}</div>
+      <div class="meta"><strong>Total:</strong> ${money.format(contract.total || 0)}</div>
+      <span class="badge">${escapeHtml(contract.status || 'Draft')}</span>
+      <div class="action-row">
+        <button class="secondary-btn view-contract" data-id="${escapeHtml(contract.id)}" type="button">View</button>
+        <button class="primary-btn print-contract" data-id="${escapeHtml(contract.id)}" type="button">Print / PDF</button>
+        <button class="danger-btn delete-contract" data-id="${escapeHtml(contract.id)}" type="button">Delete</button>
+      </div>
+    </article>
+  `).join('') || '<p class="pipeline-empty">No contracts match the current filters.</p>';
+}
+
+function clearContractFilters() {
+  document.getElementById('contract-search').value = '';
+  document.getElementById('contract-status-filter').value = '';
+  applyContractFilters();
+}
+
+function viewContract(contractId) {
+  const contract = allContracts.find((item) => String(item.id) === String(contractId));
+  if (!contract) return;
+  const root = document.getElementById('contract-detail');
+  if (!root) return;
+
+  const workItems = (contract.lineItems || []).map((item, index) => `
+    <tr><td>${String(index + 1).padStart(2, '0')}</td><td><strong>${escapeHtml(item.description)}</strong>${item.notes ? `<div class="meta">${escapeHtml(item.notes)}</div>` : ''}</td><td>${item.quantity}</td><td>${money.format(item.lineTotal ?? item.quantity * item.unitPrice)}</td></tr>
+  `).join('');
+
+  root.innerHTML = `
+    <div class="mcr-estimate-document contract-document">
+      <div class="mcr-estimate-toolbar">
+        <span class="badge">${escapeHtml(contract.status || 'Draft')}</span>
+        <button class="primary-btn print-contract-detail" data-id="${escapeHtml(contract.id)}" type="button">Print / Save PDF</button>
+      </div>
+      <header class="mcr-estimate-header">
+        <div class="mcr-estimate-title">
+          <p>MCR Maryland Home Improvement Contract</p>
+          <span>Agreed work and payment terms</span>
+        </div>
+      </header>
+      <div class="mcr-document-meta">
+        <span><strong>Contract:</strong> ${escapeHtml(contract.docNo)}</span>
+        <span><strong>Date:</strong> ${contract.createdAt ? new Date(contract.createdAt).toLocaleDateString() : ''}</span>
+        <span><strong>Job:</strong> ${escapeHtml(contract.estimateId)}</span>
+      </div>
+      <section class="mcr-estimate-section mcr-estimate-client">
+        <div><strong>Customer:</strong> ${escapeHtml(contract.customer)}<br><strong>Additional owner:</strong> ${escapeHtml(contract.coClient || 'N/A')}</div>
+        <div><strong>Project address:</strong> ${escapeHtml(contract.propertyAddress || 'N/A')}<br><strong>Mailing address:</strong> ${escapeHtml(contract.mailingAddress || 'N/A')}</div>
+        <div><strong>Phone:</strong> ${escapeHtml(contract.phone || 'N/A')} &nbsp; <strong>Email:</strong> ${escapeHtml(contract.email || 'N/A')}</div>
+      </section>
+      <p class="mcr-estimate-intro">Minority Construction &amp; Restoration (MCR) and the customer identified above agree to the following work for <strong>${escapeHtml(contract.project)}</strong>. MCR will provide the labor, materials and services expressly included below.</p>
+      <section class="mcr-estimate-section">
+        <h3>Included scope and contract price</h3>
+        <table class="mcr-work-table"><thead><tr><th>#</th><th>Work item and included scope</th><th>Quantity or basis</th><th>Amount</th></tr></thead><tbody>${workItems || '<tr><td colspan="4">No work items added</td></tr>'}</tbody></table>
+      </section>
+      <section class="mcr-estimate-section mcr-estimate-split">
+        <div><h3>Price summary</h3><div class="mcr-summary-row"><span>Included scope subtotal</span><strong>${money.format(contract.subtotal || 0)}</strong></div><div class="mcr-summary-row"><span>Discount deducted</span><strong>${money.format(contract.discount || 0)}</strong></div><div class="mcr-summary-row"><span>Taxes and fees</span><strong>${money.format(contract.tax || 0)}</strong></div><div class="mcr-summary-row mcr-summary-total"><span>Total contract price</span><strong>${money.format(contract.total || 0)}</strong></div></div>
+        <div><h3>Materials and limits</h3><p><strong>Allowances:</strong> ${escapeHtml(contract.allowances || 'None stated')}<br><strong>Owner supplied items:</strong> ${escapeHtml(contract.ownerItems || 'None stated')}<br><strong>Excluded work:</strong> ${escapeHtml(contract.exclusions || 'None stated')}</p></div>
+      </section>
+      <section class="mcr-estimate-section">
+        <h3>Project schedule and payments</h3>
+        <p><strong>Start:</strong> ${escapeHtml(contract.startDate || 'To be scheduled')} &nbsp; <strong>Completion:</strong> ${escapeHtml(contract.endDate || 'To be scheduled')} &nbsp; <strong>Duration:</strong> ${escapeHtml(contract.duration || 'To be determined')}</p>
+        <table class="mcr-payment-table"><thead><tr><th>Milestone</th><th>Amount</th><th>Condition</th></tr></thead><tbody><tr><td>Initial deposit</td><td>${money.format(contract.deposit || 0)}</td><td>Due only after both parties sign this contract</td></tr><tr><td>Progress payment</td><td>${money.format(contract.progressPayment || 0)}</td><td>${escapeHtml(contract.progressTrigger || 'Agreed progress milestone')}</td></tr><tr><td>Final payment</td><td>${money.format(contract.finalPayment || 0)}</td><td>${escapeHtml(contract.finalTrigger || 'At completion')}</td></tr></tbody></table>
+      </section>
+      <section class="mcr-estimate-section mcr-estimate-customer-direction">
+        <h3>Agreement and signatures</h3>
+        <p>By signing, the parties approve the work, contract price, payment schedule, dates, listed documents and terms of this contract.</p>
+        <div class="mcr-signature-row"><span><strong>Customer:</strong> ${escapeHtml(contract.customer || '')}</span><span>Signature: __________________________</span><span><strong>Date:</strong> __________________</span></div>
+        <div class="mcr-signature-row"><span><strong>Additional owner:</strong> ${escapeHtml(contract.coClient || '')}</span><span>Signature: __________________________</span><span><strong>Date:</strong> __________________</span></div>
+        <div class="mcr-signature-row"><span><strong>MCR representative:</strong> __________________</span><span>Signature: __________________________</span><span><strong>Date:</strong> __________________</span></div>
+      </section>
+    </div>
+  `;
+  root.hidden = false;
+  root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function printContract(contractId) {
+  viewContract(contractId);
+  setTimeout(() => window.print(), 100);
+}
+
+async function createContractFromEstimate(estimateId) {
+  const response = await fetch(`/api/contracts/from-estimate/${estimateId}`, { method: 'POST' });
+  if (!response.ok) throw new Error('Failed to create contract');
+  const contract = await response.json();
+  await loadDashboard();
+  setActiveTab('contracts');
+  viewContract(contract.id);
 }
 
 function sendEstimateToCustomer(estimate) {
@@ -688,11 +808,12 @@ function renderReportBreakdown(title, groups, type) {
 
 async function loadDashboard() {
   try {
-    const [overview, leads, jobs, estimates, users] = await Promise.all([
+    const [overview, leads, jobs, estimates, contracts, users] = await Promise.all([
       fetchJson('/api/overview'),
       fetchJson('/api/leads'),
       fetchJson('/api/jobs'),
       fetchJson('/api/estimates'),
+      fetchJson('/api/contracts'),
       fetchJson('/api/users')
     ]);
 
@@ -705,6 +826,7 @@ async function loadDashboard() {
     renderLeads(leads, 'lead-list-full');
     renderJobs(jobs, 'job-list-full');
     renderEstimates(estimates, 'estimate-list-full');
+    renderContracts(contracts);
     const report = await fetchJson('/api/reports');
     renderReports(report);
     applyPermissions(currentRole);
@@ -1006,6 +1128,7 @@ const titles = {
   leads: 'Lead management',
   jobs: 'Job tracking',
   estimates: 'Estimate center',
+  contracts: 'Contract center',
   customers: 'Customer directory',
   reports: 'Reporting dashboard'
 };
@@ -1117,7 +1240,30 @@ document.getElementById('estimate-detail')?.addEventListener('click', (event) =>
   }
   const convertButton = event.target.closest('.convert-estimate');
   if (convertButton) convertEstimateToJob(convertButton.dataset.id);
+  const createContractButton = event.target.closest('.create-contract');
+  if (createContractButton) {
+    createContractFromEstimate(createContractButton.dataset.id).catch((error) => alert(error.message));
+  }
 });
+document.getElementById('contract-search')?.addEventListener('input', applyContractFilters);
+document.getElementById('contract-status-filter')?.addEventListener('change', applyContractFilters);
+document.getElementById('clear-contract-filters')?.addEventListener('click', clearContractFilters);
+document.getElementById('contracts-list')?.addEventListener('click', async (event) => {
+  const viewButton = event.target.closest('.view-contract');
+  if (viewButton) viewContract(viewButton.dataset.id);
+  const printButton = event.target.closest('.print-contract');
+  if (printButton) printContract(printButton.dataset.id);
+  const deleteButton = event.target.closest('.delete-contract');
+  if (deleteButton && window.confirm('Delete this contract?')) {
+    const response = await fetch(`/api/contracts/${deleteButton.dataset.id}`, { method: 'DELETE' });
+    if (response.ok) await loadDashboard();
+  }
+});
+document.getElementById('contract-detail')?.addEventListener('click', (event) => {
+  const printButton = event.target.closest('.print-contract-detail');
+  if (printButton) printContract(printButton.dataset.id);
+});
+
 document.getElementById('customer-form')?.addEventListener('submit', async (event) => {
   event.preventDefault();
   await saveCustomer(event.target);

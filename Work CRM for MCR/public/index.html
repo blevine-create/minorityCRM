@@ -35,6 +35,7 @@
           <button class="nav-item" data-tab="leads">Leads</button>
           <button class="nav-item" data-tab="jobs">Jobs</button>
           <button class="nav-item" data-tab="estimates">Estimates</button>
+          <button class="nav-item" data-tab="contracts">Contracts</button>
           <button class="nav-item" data-tab="reports">Reports</button>
         </nav>
       </aside>
@@ -436,6 +437,23 @@
                 <button class="primary-btn" id="estimate-form-submit" type="submit">Create estimate</button>
               </form>
           </div>
+        </section>
+
+        <section class="tab-panel" id="contracts-panel">
+          <div class="panel full-width-panel">
+            <div class="panel-header">
+              <h3>Contracts</h3>
+              <span>Estimate-approved agreements</span>
+            </div>
+            <div class="customer-toolbar">
+              <input id="contract-search" type="search" placeholder="Search contract, customer, address, or project" aria-label="Search contracts" />
+              <select id="contract-status-filter" aria-label="Filter contracts by status"><option value="">All statuses</option><option>Draft</option><option>Ready for Signature</option><option>Sent</option><option>Signed</option><option>Completed</option></select>
+              <button class="secondary-btn" id="clear-contract-filters" type="button">Clear filters</button>
+            </div>
+            <div class="customer-results-meta" id="contract-results-meta">0 contracts</div>
+            <div id="contracts-list" class="contract-grid"></div>
+          </div>
+          <div class="panel estimate-detail-panel" id="contract-detail" hidden></div>
         </section>
 
         <section class="tab-panel" id="reports-panel">
