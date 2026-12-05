@@ -1,0 +1,8 @@
+# Secrets
+.env
+.env.*
+*.pem
+!**/.gitkeep
+
+# Local dependencies
+node_modules/
