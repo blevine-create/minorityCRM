@@ -82,7 +82,6 @@ function renderLeadCards(leads) {
           <div><span>Added</span><strong>${lead.createdAt ? new Date(lead.createdAt).toLocaleDateString() : 'Unknown'}</strong></div>
         </div>
         <div class="lead-directory-actions">
-          <button class="primary-btn convert-lead-customer" data-id="${escapeHtml(lead.id)}" type="button">Send to Customers</button>
           <button class="secondary-btn edit-lead" data-id="${escapeHtml(lead.id)}" type="button">Edit</button>
           <button class="danger-btn delete-lead" data-id="${escapeHtml(lead.id)}" type="button">Delete</button>
         </div>
@@ -689,12 +688,11 @@ function renderReportBreakdown(title, groups, type) {
 
 async function loadDashboard() {
   try {
-    const [overview, leads, jobs, estimates, customers, users] = await Promise.all([
+    const [overview, leads, jobs, estimates, users] = await Promise.all([
       fetchJson('/api/overview'),
       fetchJson('/api/leads'),
       fetchJson('/api/jobs'),
       fetchJson('/api/estimates'),
-      fetchJson('/api/customers'),
       fetchJson('/api/users')
     ]);
 
@@ -707,8 +705,6 @@ async function loadDashboard() {
     renderLeads(leads, 'lead-list-full');
     renderJobs(jobs, 'job-list-full');
     renderEstimates(estimates, 'estimate-list-full');
-    renderCustomers(customers);
-    renderAssignableUsers(users);
     const report = await fetchJson('/api/reports');
     renderReports(report);
     applyPermissions(currentRole);
@@ -1037,32 +1033,12 @@ document.getElementById('lead-form-full').addEventListener('submit', async (even
   setActiveTab('leads');
 });
 
-async function convertLeadToCustomer(leadId) {
-  if (!window.confirm('Send this lead to the Customers page? The lead will remain in Leads.')) return;
-  const response = await fetch(`/api/leads/${leadId}/convert-to-customer`, { method: 'POST' });
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({}));
-    throw new Error(data.error || 'Failed to send lead to Customers');
-  }
-  await response.json();
-  await loadDashboard();
-  setActiveTab('customers');
-}
-
 document.querySelectorAll('.table-list, #lead-pipeline, #lead-list-full').forEach((list) => {
   list.addEventListener('click', async (event) => {
     const button = event.target.closest('.edit-lead');
     if (button) editLead(button.dataset.id);
     const deleteButton = event.target.closest('.delete-lead');
     if (deleteButton) deleteLead(deleteButton.dataset.id);
-    const convertButton = event.target.closest('.convert-lead-customer');
-    if (convertButton) {
-      try {
-        await convertLeadToCustomer(convertButton.dataset.id);
-      } catch (error) {
-        alert(error.message);
-      }
-    }
   });
 });
 

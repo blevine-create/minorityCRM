@@ -48,39 +48,6 @@ test('GET /api/overview returns overview data', async () => {
   }
 });
 
-test('a lead can be sent to customers without deleting the lead', async () => {
-  const app = createApp({ persistFile: ':memory:' });
-  const server = app.listen(0);
-
-  try {
-    const port = server.address().port;
-    const cookie = await login(port);
-    const leadResponse = await fetch(`http://127.0.0.1:${port}/api/leads`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: cookie },
-      body: JSON.stringify({ customer: 'Converted Lead', phone: '555-1234', source: 'Website', value: 8000, stage: 'Estimate Sent', nextAction: 'Prepare estimate' })
-    });
-    const lead = await leadResponse.json();
-
-    const convertResponse = await fetch(`http://127.0.0.1:${port}/api/leads/${lead.id}/convert-to-customer`, {
-      method: 'POST',
-      headers: { Cookie: cookie }
-    });
-    const converted = await convertResponse.json();
-
-    assert.equal(convertResponse.status, 201);
-    assert.equal(converted.updated, false);
-    assert.equal(converted.customer.name, 'Converted Lead');
-
-    const leads = await (await fetch(`http://127.0.0.1:${port}/api/leads`, { headers: { Cookie: cookie } })).json();
-    const customers = await (await fetch(`http://127.0.0.1:${port}/api/customers`, { headers: { Cookie: cookie } })).json();
-    assert.ok(leads.some((item) => String(item.id) === String(lead.id)));
-    assert.ok(customers.some((item) => String(item.id) === String(converted.customer.id)));
-  } finally {
-    await new Promise((resolve) => server.close(resolve));
-  }
-});
-
 test('lead stages are restricted to the approved pipeline list', async () => {
   assert.equal(LEAD_PIPELINE_STAGES.length, 13);
   assert.equal(normalizeLeadStage('estimate is needed'), 'Estimate is Needed');
@@ -262,7 +229,7 @@ test('GET /api/reports filters records by an inclusive date range', async () => 
   }
 });
 
-test('customers can be added and edited', async () => {
+test('customer records are removed and the customer feature is disabled', async () => {
   const app = createApp({ persistFile: ':memory:' });
   const server = app.listen(0);
 
@@ -272,56 +239,10 @@ test('customers can be added and edited', async () => {
     const createResponse = await fetch(`http://127.0.0.1:${port}/api/customers`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
-      body: JSON.stringify({ name: 'Jane Customer', phone: '555-0100', status: 'Active', assignedUsers: ['Anton', 'viewer', 'missing', 'Anton'] })
+      body: JSON.stringify({ name: 'Rejected Customer' })
     });
-    const created = await createResponse.json();
-    assert.equal(createResponse.status, 201);
-    assert.equal(created.name, 'Jane Customer');
-    assert.deepEqual(created.assignedUsers, ['Anton', 'viewer']);
 
-    const updateResponse = await fetch(`http://127.0.0.1:${port}/api/customers/${created.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', Cookie: cookie },
-      body: JSON.stringify({ name: 'Jane Updated', email: 'jane@example.com', status: 'Past customer', assignedUsers: ['Royel', 'unknown'] })
-    });
-    const updated = await updateResponse.json();
-    assert.equal(updateResponse.status, 200);
-    assert.equal(updated.name, 'Jane Updated');
-    assert.equal(updated.email, 'jane@example.com');
-    assert.equal(updated.status, 'Past customer');
-    assert.deepEqual(updated.assignedUsers, ['Royel']);
-
-    const userResponse = await fetch(`http://127.0.0.1:${port}/api/users`, { headers: { Cookie: cookie } });
-    const users = await userResponse.json();
-    assert.equal(userResponse.status, 200);
-    assert.ok(users.some((user) => user.username === 'Anton'));
-    assert.ok(users.every((user) => !Object.hasOwn(user, 'password')));
-  } finally {
-    await new Promise((resolve) => server.close(resolve));
-  }
-});
-
-test('startup imports unique spreadsheet customers with opportunity metadata', async () => {
-  const app = createApp({
-    persistFile: ':memory:',
-    importWorkbook: true,
-    workbookPath: path.join(__dirname, '..', 'MCR Spreadsheet 2026.xlsx')
-  });
-  const server = app.listen(0);
-
-  try {
-    await app.locals.ready;
-    const port = server.address().port;
-    const cookie = await login(port);
-    const response = await fetch(`http://127.0.0.1:${port}/api/customers`, {
-      headers: { Cookie: cookie }
-    });
-    const customers = await response.json();
-
-    assert.equal(response.status, 200);
-    assert.equal(customers.length, 91);
-    assert.ok(customers.every((customer) => customer.sourceWorkbook === 'MCR Spreadsheet 2026.xlsx'));
-    assert.ok(customers.some((customer) => customer.assignee));
+    assert.equal(createResponse.status, 410);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -553,29 +474,21 @@ test('jobs can be deleted by administrators', async () => {
   }
 });
 
-test('customers and estimates can be deleted by administrators', async () => {
+test('estimates can be deleted by administrators', async () => {
   const app = createApp({ persistFile: ':memory:' });
   const server = app.listen(0);
 
   try {
     const port = server.address().port;
     const cookie = await loginAsAnton(port);
-    const customerResponse = await fetch(`http://127.0.0.1:${port}/api/customers`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: cookie },
-      body: JSON.stringify({ name: 'Delete Customer' })
-    });
-    const customer = await customerResponse.json();
     const estimateResponse = await fetch(`http://127.0.0.1:${port}/api/estimates`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
-      body: JSON.stringify({ customer: 'Delete Customer', project: 'Delete Estimate', lineItems: [{ description: 'Work', quantity: 1, unitPrice: 100 }] })
+      body: JSON.stringify({ customer: 'Delete Estimate', project: 'Delete Estimate', lineItems: [{ description: 'Work', quantity: 1, unitPrice: 100 }] })
     });
     const estimate = await estimateResponse.json();
-    const customerDelete = await fetch(`http://127.0.0.1:${port}/api/customers/${customer.id}`, { method: 'DELETE', headers: { Cookie: cookie } });
     const estimateDelete = await fetch(`http://127.0.0.1:${port}/api/estimates/${estimate.id}`, { method: 'DELETE', headers: { Cookie: cookie } });
 
-    assert.equal(customerDelete.status, 200);
     assert.equal(estimateDelete.status, 200);
   } finally {
     await new Promise((resolve) => server.close(resolve));

@@ -4,7 +4,6 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
-const XLSX = require('xlsx');
 
 const defaultState = {
   leads: [],
@@ -126,89 +125,6 @@ function saveState(filePath, state) {
   }
 
   fs.writeFileSync(filePath, JSON.stringify(state, null, 2));
-}
-
-function cleanText(value) {
-  return String(value ?? '').trim();
-}
-
-function parseSpreadsheetValue(value) {
-  const numeric = Number(String(value ?? '').replace(/[^0-9.-]/g, ''));
-  return Number.isFinite(numeric) ? numeric : 0;
-}
-
-function customerIdentity(customer) {
-  return [
-    cleanText(customer.name).toLowerCase(),
-    cleanText(customer.email).toLowerCase(),
-    cleanText(customer.phone)
-  ].join('|');
-}
-
-function importWorkbookCustomers(state, workbookPath) {
-  if (!fs.existsSync(workbookPath)) return { added: 0, updated: 0, skipped: 0 };
-
-  const workbook = XLSX.readFile(workbookPath, { cellDates: true });
-  const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'November', 'December'];
-  const existingByIdentity = new Map(state.customers.map((customer) => [customerIdentity(customer), customer]));
-  let added = 0;
-  let updated = 0;
-  let skipped = 0;
-
-  monthNames.forEach((month) => {
-    const sheet = workbook.Sheets[month];
-    if (!sheet) return;
-
-    XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false }).forEach((row) => {
-      const name = cleanText(row.Customer);
-      if (!name) {
-        skipped += 1;
-        return;
-      }
-
-      const customer = {
-        name,
-        phone: cleanText(row['Phone Number']),
-        email: cleanText(row['Email Address']),
-        address: cleanText(row['Street Address']),
-        city: cleanText(row.City),
-        state: cleanText(row['State/Country']),
-        zip: cleanText(row['Zip Code']),
-        notes: cleanText(row.Notes),
-        status: cleanText(row['Opportunity Status']) || 'Active',
-        assignee: cleanText(row.Assignee),
-        opportunityStatus: cleanText(row['Opportunity Status']),
-        opportunityStage: cleanText(row['Opportunity Stage']),
-        opportunityLastModified: cleanText(row['Opportunity Last Modified']),
-        opportunityValue: parseSpreadsheetValue(row['$ Value']),
-        dateCreated: cleanText(row['Date Created']),
-        sourceMonth: month,
-        sourceWorkbook: 'MCR Spreadsheet 2026.xlsx'
-      };
-      const identity = customerIdentity(customer);
-      const existing = existingByIdentity.get(identity);
-
-      if (existing) {
-        Object.assign(existing, customer, {
-          notes: customer.notes || existing.notes || '',
-          assignedUsers: existing.assignedUsers || []
-        });
-        updated += 1;
-      } else {
-        const imported = {
-          id: `${month}-${Date.now()}-${added + 1}`,
-          createdAt: customer.dateCreated || new Date().toISOString(),
-          assignedUsers: [],
-          ...customer
-        };
-        state.customers.unshift(imported);
-        existingByIdentity.set(identity, imported);
-        added += 1;
-      }
-    });
-  });
-
-  return { added, updated, skipped };
 }
 
 function createStorage(persistFile, state) {
@@ -466,9 +382,9 @@ function createApp(options = {}) {
   const state = JSON.parse(JSON.stringify(defaultState));
   const storage = createStorage(persistFile, state);
   app.locals.ready = storage.ready;
-  if (options.importWorkbook) {
+  if (options.clearCustomers) {
     app.locals.ready = storage.ready.then(async () => {
-      importWorkbookCustomers(state, options.workbookPath);
+      state.customers.splice(0, state.customers.length);
       await storage.save();
     });
   }
@@ -564,8 +480,13 @@ function createApp(options = {}) {
     res.json(users.map(({ username, role }) => ({ username, role })));
   });
 
-  app.get('/api/customers', (req, res) => {
-    res.json(state.customers);
+
+  app.all('/api/customers', (req, res) => {
+    res.status(410).json({ error: 'Customers database has been removed' });
+  });
+
+  app.all('/api/customers/*', (req, res) => {
+    res.status(410).json({ error: 'Customers database has been removed' });
   });
 
   app.get('/api/reports', (req, res) => {
@@ -589,55 +510,6 @@ function createApp(options = {}) {
     addAuditEvent(state, req.user, 'created', 'lead', lead);
     await storage.save();
     res.status(201).json(lead);
-  });
-
-  app.post('/api/leads/:id/convert-to-customer', async (req, res) => {
-    const lead = state.leads.find((item) => String(item.id) === req.params.id);
-    if (!lead) return res.status(404).json({ error: 'Lead not found' });
-
-    const existing = state.customers.find((customer) => {
-      const samePhone = lead.phone && customer.phone && String(lead.phone).replace(/\D/g, '') === String(customer.phone).replace(/\D/g, '');
-      const sameEmail = lead.email && customer.email && String(lead.email).toLowerCase() === String(customer.email).toLowerCase();
-      const sameName = String(lead.customer || '').trim().toLowerCase() === String(customer.name || '').trim().toLowerCase();
-      return samePhone || sameEmail || (sameName && lead.phone && String(customer.phone || '').trim() === String(lead.phone).trim());
-    });
-
-    const customerData = {
-      id: existing?.id || Date.now(),
-      createdAt: existing?.createdAt || lead.createdAt || new Date().toISOString(),
-      name: lead.customer || existing?.name || 'New customer',
-      phone: lead.phone || existing?.phone || '',
-      email: lead.email || existing?.email || '',
-      address: existing?.address || '',
-      city: existing?.city || '',
-      state: existing?.state || '',
-      zip: existing?.zip || '',
-      notes: existing?.notes ? `${existing.notes}\n\nConverted from lead: ${lead.nextAction || 'Follow up'}` : `Converted from lead. Source: ${lead.source || 'Unknown'}. Next action: ${lead.nextAction || 'Follow up'}`,
-      status: 'Active',
-      assignee: existing?.assignee || '',
-      opportunityStatus: lead.status || existing?.opportunityStatus || 'Open',
-      opportunityStage: normalizeLeadStage(lead.stage),
-      opportunityLastModified: new Date().toISOString(),
-      opportunityValue: Number(lead.value) || existing?.opportunityValue || 0,
-      dateCreated: lead.createdAt || existing?.dateCreated || '',
-      sourceMonth: existing?.sourceMonth || '',
-      sourceWorkbook: existing?.sourceWorkbook || '',
-      assignedUsers: existing?.assignedUsers || [],
-      convertedFromLeadId: lead.id,
-      convertedAt: new Date().toISOString()
-    };
-
-    if (existing) {
-      Object.assign(existing, customerData);
-      addAuditEvent(state, req.user, 'converted lead to customer', 'customer', existing);
-      await storage.save();
-      return res.json({ customer: existing, updated: true });
-    }
-
-    state.customers.unshift(customerData);
-    addAuditEvent(state, req.user, 'converted lead to customer', 'customer', customerData);
-    await storage.save();
-    res.status(201).json({ customer: customerData, updated: false });
   });
 
   app.put('/api/leads/:id', async (req, res) => {
@@ -759,77 +631,6 @@ function createApp(options = {}) {
     res.json({ deleted: true, id: job.id });
   });
 
-  app.post('/api/customers', async (req, res) => {
-    const customer = {
-      id: Date.now(),
-      createdAt: new Date().toISOString(),
-      name: req.body.name || 'New customer',
-      phone: req.body.phone || '',
-      email: req.body.email || '',
-      address: req.body.address || '',
-      city: req.body.city || '',
-      state: req.body.state || '',
-      zip: req.body.zip || '',
-      notes: req.body.notes || '',
-      status: req.body.status || 'Active',
-      assignee: req.body.assignee || '',
-      opportunityStatus: req.body.opportunityStatus || '',
-      opportunityStage: req.body.opportunityStage || '',
-      opportunityLastModified: req.body.opportunityLastModified || '',
-      opportunityValue: Number(req.body.opportunityValue) || 0,
-      dateCreated: req.body.dateCreated || '',
-      sourceMonth: req.body.sourceMonth || '',
-      sourceWorkbook: req.body.sourceWorkbook || '',
-      assignedUsers: normalizeAssignedUsers(req.body.assignedUsers, users)
-    };
-
-    state.customers.unshift(customer);
-    addAuditEvent(state, req.user, 'created', 'customer', customer);
-    await storage.save();
-    res.status(201).json(customer);
-  });
-
-  app.put('/api/customers/:id', async (req, res) => {
-    const customer = state.customers.find((item) => String(item.id) === req.params.id);
-    if (!customer) return res.status(404).json({ error: 'Customer not found' });
-
-    Object.assign(customer, {
-      name: req.body.name || customer.name,
-      phone: req.body.phone || '',
-      email: req.body.email || '',
-      address: req.body.address || '',
-      city: req.body.city || '',
-      state: req.body.state || '',
-      zip: req.body.zip || '',
-      notes: req.body.notes || '',
-      status: req.body.status || 'Active',
-      assignee: req.body.assignee || '',
-      opportunityStatus: req.body.opportunityStatus || '',
-      opportunityStage: req.body.opportunityStage || '',
-      opportunityLastModified: req.body.opportunityLastModified || '',
-      opportunityValue: Number(req.body.opportunityValue) || 0,
-      dateCreated: req.body.dateCreated || '',
-      sourceMonth: req.body.sourceMonth || '',
-      sourceWorkbook: req.body.sourceWorkbook || '',
-      assignedUsers: req.body.assignedUsers === undefined
-        ? customer.assignedUsers || []
-        : normalizeAssignedUsers(req.body.assignedUsers, users)
-    });
-    addAuditEvent(state, req.user, 'updated', 'customer', customer);
-    await storage.save();
-    res.json(customer);
-  });
-
-  app.delete('/api/customers/:id', async (req, res) => {
-    const index = state.customers.findIndex((item) => String(item.id) === req.params.id);
-    if (index === -1) return res.status(404).json({ error: 'Customer not found' });
-
-    const [customer] = state.customers.splice(index, 1);
-    addAuditEvent(state, req.user, 'deleted', 'customer', customer);
-    await storage.save();
-    res.json({ deleted: true, id: customer.id });
-  });
-
   app.post('/api/estimates', async (req, res) => {
     const estimate = buildEstimate(req.body);
 
@@ -869,8 +670,7 @@ function createApp(options = {}) {
 if (require.main === module) {
   const PORT = process.env.PORT || 3000;
   const app = createApp({
-    importWorkbook: true,
-    workbookPath: path.join(__dirname, 'MCR Spreadsheet 2026.xlsx')
+    clearCustomers: true
   });
   app.locals.ready
     .then(() => app.listen(PORT, () => {
@@ -882,4 +682,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { buildEstimate, createApp, getOverview, getReport, isWithinDateRange, loadState, defaultState, importWorkbookCustomers, LEAD_PIPELINE_STAGES, normalizeLeadStage };
+module.exports = { buildEstimate, createApp, getOverview, getReport, isWithinDateRange, loadState, defaultState, LEAD_PIPELINE_STAGES, normalizeLeadStage };
