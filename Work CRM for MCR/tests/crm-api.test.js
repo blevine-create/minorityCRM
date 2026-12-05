@@ -82,6 +82,43 @@ test('an estimate can create a searchable contract draft', async () => {
   }
 });
 
+test('contract DocuSign sending reports missing configuration clearly', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+  const keys = ['DOCUSIGN_INTEGRATION_KEY','DOCUSIGN_USER_ID','DOCUSIGN_PRIVATE_KEY','DOCUSIGN_PRIVATE_KEY_PATH'];
+  const oldValues = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  keys.forEach((key) => delete process.env[key]);
+
+  try {
+    const port = server.address().port;
+    const cookie = await login(port);
+    const estimateResponse = await fetch(`http://127.0.0.1:${port}/api/estimates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ customer: 'Sign Test', email: 'sign@example.com', project: 'Roof', lineItems: [{ description: 'Roof', quantity: 1, unitPrice: 1000 }] })
+    });
+    const estimate = await estimateResponse.json();
+    const contractResponse = await fetch(`http://127.0.0.1:${port}/api/contracts/from-estimate/${estimate.id}`, { method: 'POST', headers: { Cookie: cookie } });
+    const contract = await contractResponse.json();
+
+    const sendResponse = await fetch(`http://127.0.0.1:${port}/api/contracts/${contract.id}/send-docusign`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ signerEmail: 'sign@example.com', signerName: 'Sign Test' })
+    });
+    const body = await sendResponse.json();
+
+    assert.equal(sendResponse.status, 503);
+    assert.match(body.error, /DocuSign configuration missing/);
+  } finally {
+    keys.forEach((key) => {
+      if (oldValues[key]) process.env[key] = oldValues[key];
+      else delete process.env[key];
+    });
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('lead stages are restricted to the approved pipeline list', async () => {
   assert.equal(LEAD_PIPELINE_STAGES.length, 13);
   assert.equal(normalizeLeadStage('estimate is needed'), 'Estimate is Needed');

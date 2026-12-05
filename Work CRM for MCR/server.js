@@ -4,6 +4,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
+const PDFDocument = require('pdfkit');
+const jwt = require('jsonwebtoken');
 
 const defaultState = {
   leads: [],
@@ -370,6 +372,126 @@ function normalizeAssignedUsers(value, users) {
     .filter(Boolean))];
 }
 
+function createContractPdfBuffer(contract) {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'LETTER', margin: 40 });
+    const chunks = [];
+    doc.on('data', (chunk) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    doc.fontSize(18).text('MCR Maryland Home Improvement Contract', { align: 'center' });
+    doc.moveDown(0.4);
+    doc.fontSize(9).text(`Contract ${contract.docNo}  |  Date ${contract.createdAt ? new Date(contract.createdAt).toLocaleDateString() : ''}  |  Estimate ${contract.estimateId}`);
+    doc.moveDown();
+
+    doc.fontSize(10).text(`Customer: ${contract.customer || 'N/A'}`);
+    doc.text(`Additional owner: ${contract.coClient || 'N/A'}`);
+    doc.text(`Project address: ${contract.propertyAddress || 'N/A'}`);
+    doc.text(`Mailing address: ${contract.mailingAddress || 'N/A'}`);
+    doc.text(`Phone: ${contract.phone || 'N/A'}  Email: ${contract.email || 'N/A'}`);
+    doc.moveDown();
+
+    doc.fontSize(14).text('Included Scope and Contract Price');
+    doc.moveDown(0.3);
+    (contract.lineItems || []).forEach((item, index) => {
+      doc.fontSize(10).text(`${index + 1}. ${item.description || 'Work item'} - Qty ${item.quantity || 0} - $${Number(item.lineTotal ?? (item.quantity || 0) * (item.unitPrice || 0)).toFixed(2)}`);
+    });
+    doc.moveDown();
+
+    doc.fontSize(12).text(`Subtotal: $${Number(contract.subtotal || 0).toFixed(2)}`, { align: 'right' });
+    doc.text(`Discount: $${Number(contract.discount || 0).toFixed(2)}`, { align: 'right' });
+    doc.text(`Tax: $${Number(contract.tax || 0).toFixed(2)}`, { align: 'right' });
+    doc.moveDown(0.2);
+    doc.fontSize(14).text(`Total Contract Price: $${Number(contract.total || 0).toFixed(2)}`, { align: 'right' });
+    doc.moveDown();
+
+    doc.fontSize(12).text('Materials and Limits');
+    doc.fontSize(10).text(`Allowances: ${contract.allowances || 'None stated'}\nOwner supplied items: ${contract.ownerItems || 'None stated'}\nExcluded work: ${contract.exclusions || 'None stated'}`);
+    doc.moveDown();
+
+    doc.fontSize(12).text('Project Schedule and Payments');
+    doc.fontSize(10).text(`Start: ${contract.startDate || 'To be scheduled'}\nCompletion: ${contract.endDate || 'To be scheduled'}\nDuration: ${contract.duration || 'To be determined'}\nPermit responsibility and fees: ${contract.permitTerms || 'As stated in the signed contract'}`);
+    doc.moveDown();
+
+    doc.fontSize(10).text(`Initial deposit: $${Number(contract.deposit || 0).toFixed(2)} - due only after both parties sign.`);
+    doc.text(`Progress payment: $${Number(contract.progressPayment || 0).toFixed(2)} - ${contract.progressTrigger || 'At agreed progress milestone'}`);
+    doc.text(`Final payment: $${Number(contract.finalPayment || 0).toFixed(2)} - ${contract.finalTrigger || 'At completion and final walkthrough'}`);
+    doc.moveDown();
+
+    doc.fontSize(12).text('Warranty and Agreement');
+    doc.fontSize(10).text(`MCR workmanship warranty: ${Number(contract.warrantyYears || 0)} years for covered MCR installation defects, subject to the signed contract.\n\nBy signing, the parties approve the work, total contract price, payment schedule, dates, listed documents and terms of this contract.`);
+
+    doc.addPage();
+    doc.fontSize(14).text('Customer Signature Page', { align: 'center' });
+    doc.moveDown(2);
+    doc.fontSize(11).text('Customer signature:');
+    doc.moveDown(4);
+    doc.text('Customer printed name:');
+    doc.moveDown(2);
+    doc.text('Date signed:');
+
+    doc.end();
+  });
+}
+
+function getPrivateKey() {
+  if (process.env.DOCUSIGN_PRIVATE_KEY) return process.env.DOCUSIGN_PRIVATE_KEY.replace(/\\n/g, '\n');
+  const keyPath = process.env.DOCUSIGN_PRIVATE_KEY_PATH;
+  if (!keyPath) return null;
+  const resolved = path.isAbsolute(keyPath) ? keyPath : path.join(__dirname, keyPath);
+  if (!fs.existsSync(resolved)) return null;
+  return fs.readFileSync(resolved, 'utf8');
+}
+
+async function getDocuSignAccessToken() {
+  const integrationKey = process.env.DOCUSIGN_INTEGRATION_KEY;
+  const userId = process.env.DOCUSIGN_USER_ID;
+  const authBase = (process.env.DOCUSIGN_AUTH_BASE || 'https://account-d.docusign.com').replace(/\/$/, '');
+  const privateKey = getPrivateKey();
+
+  if (!integrationKey || !userId || !privateKey) {
+    throw new Error('DocuSign configuration missing. Set DOCUSIGN_INTEGRATION_KEY, DOCUSIGN_USER_ID, and DOCUSIGN_PRIVATE_KEY_PATH or DOCUSIGN_PRIVATE_KEY.');
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const assertion = jwt.sign({
+    iss: integrationKey,
+    sub: userId,
+    aud: authBase.replace(/^https?:\/\//, ''),
+    iat: now,
+    exp: now + 3600,
+    scope: 'signature impersonation'
+  }, privateKey, { algorithm: 'RS256' });
+
+  const tokenResponse = await fetch(`${authBase}/oauth/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion })
+  });
+  const tokenText = await tokenResponse.text();
+  let tokenData = {};
+  try { tokenData = JSON.parse(tokenText); } catch (_) {}
+  if (!tokenResponse.ok) throw new Error(tokenData.error_description || tokenData.error || tokenText || 'DocuSign JWT authentication failed');
+
+  const userInfoResponse = await fetch(`${authBase}/oauth/userinfo`, {
+    headers: { Authorization: `Bearer ${tokenData.access_token}` }
+  });
+  const userInfoText = await userInfoResponse.text();
+  let userInfo = {};
+  try { userInfo = JSON.parse(userInfoText); } catch (_) {}
+  if (!userInfoResponse.ok) throw new Error(userInfoText || 'Unable to retrieve DocuSign account information');
+
+  const account = userInfo.accounts?.find((item) => item.is_default) || userInfo.accounts?.[0];
+  if (!account) throw new Error('DocuSign account information is missing');
+
+  return {
+    accessToken: tokenData.access_token,
+    accountId: process.env.DOCUSIGN_ACCOUNT_ID || account.account_id,
+    baseUri: account.base_uri
+  };
+}
+
 function matchesApiKey(candidate, configured) {
   if (!candidate || !configured) return false;
   const candidateBuffer = Buffer.from(candidate);
@@ -698,6 +820,81 @@ function createApp(options = {}) {
     addAuditEvent(state, req.user, 'updated', 'contract', contract);
     await storage.save();
     res.json(contract);
+  });
+
+  app.post('/api/contracts/:id/send-docusign', async (req, res) => {
+    const contract = state.contracts.find((item) => String(item.id) === req.params.id);
+    if (!contract) return res.status(404).json({ error: 'Contract not found' });
+
+    const signerEmail = String(req.body.signerEmail || contract.email || '').trim();
+    const signerName = String(req.body.signerName || contract.customer || '').trim();
+    if (!signerEmail) return res.status(400).json({ error: 'Signer email is required.' });
+
+    try {
+      const auth = await getDocuSignAccessToken();
+      const pdfBuffer = await createContractPdfBuffer(contract);
+      const envelope = {
+        status: 'sent',
+        emailSubject: `MCR contract ${contract.docNo} for signature`,
+        documents: [{
+          documentBase64: pdfBuffer.toString('base64'),
+          name: `${contract.docNo || 'MCR-contract'}.pdf`,
+          fileExtension: 'pdf',
+          documentId: '1'
+        }],
+        recipients: {
+          signers: [{
+            email: signerEmail,
+            name: signerName,
+            recipientId: '1',
+            routingOrder: '1',
+            tabs: {
+              signHereTabs: [{ documentId: '1', pageNumber: '2', xPosition: '140', yPosition: '130' }],
+              fullNameTabs: [{ documentId: '1', pageNumber: '2', xPosition: '140', yPosition: '210' }],
+              dateSignedTabs: [{ documentId: '1', pageNumber: '2', xPosition: '350', yPosition: '210' }]
+            }
+          }]
+        }
+      };
+
+      const envelopeUrl = `${auth.baseUri.replace(/\/$/, '')}/restapi/v2.1/accounts/${auth.accountId}/envelopes`;
+      const envelopeResponse = await fetch(envelopeUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${auth.accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(envelope)
+      });
+      const envelopeText = await envelopeResponse.text();
+      let envelopeData = {};
+      try { envelopeData = JSON.parse(envelopeText); } catch (_) {}
+      if (!envelopeResponse.ok) {
+        return res.status(envelopeResponse.status).json({ error: envelopeData.message || envelopeText || 'DocuSign envelope could not be created.' });
+      }
+
+      contract.status = 'Sent';
+      contract.signatureStatus = 'Sent';
+      contract.docusignEnvelopeId = envelopeData.envelopeId || '';
+      contract.signerEmail = signerEmail;
+      contract.signerName = signerName;
+      contract.sentAt = new Date().toISOString();
+      contract.updatedAt = new Date().toISOString();
+      addAuditEvent(state, req.user, 'sent contract for signature', 'contract', contract);
+      await storage.save();
+
+      return res.status(201).json({
+        envelopeId: contract.docusignEnvelopeId,
+        signerEmail,
+        signerName,
+        status: 'Sent'
+      });
+    } catch (error) {
+      if (String(error.message || '').includes('DocuSign configuration missing')) {
+        return res.status(503).json({ error: error.message });
+      }
+      return res.status(500).json({ error: error.message || 'Unable to send contract through DocuSign.' });
+    }
   });
 
   app.delete('/api/contracts/:id', async (req, res) => {

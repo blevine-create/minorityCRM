@@ -498,6 +498,7 @@ function applyContractFilters() {
       <div class="action-row">
         <button class="secondary-btn view-contract" data-id="${escapeHtml(contract.id)}" type="button">View</button>
         <button class="primary-btn print-contract" data-id="${escapeHtml(contract.id)}" type="button">Print / PDF</button>
+        <button class="primary-btn send-contract-docusign" data-id="${escapeHtml(contract.id)}" type="button">Send for Signature</button>
         <button class="danger-btn delete-contract" data-id="${escapeHtml(contract.id)}" type="button">Delete</button>
       </div>
     </article>
@@ -525,6 +526,7 @@ function viewContract(contractId) {
       <div class="mcr-estimate-toolbar">
         <span class="badge">${escapeHtml(contract.status || 'Draft')}</span>
         <button class="primary-btn print-contract-detail" data-id="${escapeHtml(contract.id)}" type="button">Print / Save PDF</button>
+        <button class="primary-btn send-contract-docusign" data-id="${escapeHtml(contract.id)}" type="button">Send for Signature</button>
       </div>
       <header class="mcr-estimate-header">
         <div class="mcr-estimate-title">
@@ -1248,11 +1250,35 @@ document.getElementById('estimate-detail')?.addEventListener('click', (event) =>
 document.getElementById('contract-search')?.addEventListener('input', applyContractFilters);
 document.getElementById('contract-status-filter')?.addEventListener('change', applyContractFilters);
 document.getElementById('clear-contract-filters')?.addEventListener('click', clearContractFilters);
+async function sendContractForSignature(contractId) {
+  const contract = allContracts.find((item) => String(item.id) === String(contractId));
+  if (!contract) throw new Error('Contract not found');
+
+  const signerEmail = window.prompt('Customer email', contract.email || '');
+  if (!signerEmail) return;
+  const signerName = window.prompt('Customer name', contract.customer || '') || contract.customer || '';
+
+  const response = await fetch(`/api/contracts/${contractId}/send-docusign`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ signerEmail: signerEmail.trim(), signerName: signerName.trim() })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Unable to send contract for signature');
+
+  await loadDashboard();
+  alert(`Contract sent for signature to ${data.signerEmail || signerEmail}`);
+}
+
 document.getElementById('contracts-list')?.addEventListener('click', async (event) => {
   const viewButton = event.target.closest('.view-contract');
   if (viewButton) viewContract(viewButton.dataset.id);
   const printButton = event.target.closest('.print-contract');
   if (printButton) printContract(printButton.dataset.id);
+  const sendButton = event.target.closest('.send-contract-docusign');
+  if (sendButton) {
+    sendContractForSignature(sendButton.dataset.id).catch((error) => alert(error.message));
+  }
   const deleteButton = event.target.closest('.delete-contract');
   if (deleteButton && window.confirm('Delete this contract?')) {
     const response = await fetch(`/api/contracts/${deleteButton.dataset.id}`, { method: 'DELETE' });
@@ -1262,6 +1288,10 @@ document.getElementById('contracts-list')?.addEventListener('click', async (even
 document.getElementById('contract-detail')?.addEventListener('click', (event) => {
   const printButton = event.target.closest('.print-contract-detail');
   if (printButton) printContract(printButton.dataset.id);
+  const sendButton = event.target.closest('.send-contract-docusign');
+  if (sendButton) {
+    sendContractForSignature(sendButton.dataset.id).catch((error) => alert(error.message));
+  }
 });
 
 document.getElementById('customer-form')?.addEventListener('submit', async (event) => {
