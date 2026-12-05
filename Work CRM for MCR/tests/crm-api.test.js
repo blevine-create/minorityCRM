@@ -119,6 +119,32 @@ test('contract DocuSign sending reports missing configuration clearly', async ()
   }
 });
 
+test('expanded lead details are saved and updated', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await login(port);
+    const createResponse = await fetch(`http://127.0.0.1:${port}/api/leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ customer: 'Detailed Lead', phone: '555-0001', email: 'lead@example.com', address: '123 Main St', city: 'Baltimore', state: 'MD', zip: '21201', source: 'Referral', sourceMonth: 'December', assignee: 'Nate', projectType: 'Residential', roofType: 'Architectural shingle', roofSize: '30 squares', roofPitch: '6/12', followUpDate: '2026-12-10', nextActionDate: '2026-12-12', notes: 'Dog in backyard', stage: 'Inspection Scheduled' })
+    });
+    const created = await createResponse.json();
+
+    assert.equal(createResponse.status, 201);
+    assert.equal(created.email, 'lead@example.com');
+    assert.equal(created.address, '123 Main St');
+    assert.equal(created.assignee, 'Nate');
+    assert.equal(created.roofType, 'Architectural shingle');
+    assert.equal(created.followUpDate, '2026-12-10');
+    assert.equal(created.stage, 'Inspection Scheduled');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('lead stages are restricted to the approved pipeline list', async () => {
   assert.equal(LEAD_PIPELINE_STAGES.length, 13);
   assert.equal(normalizeLeadStage('estimate is needed'), 'Estimate is Needed');

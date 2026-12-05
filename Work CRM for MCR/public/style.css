@@ -276,6 +276,88 @@ button, input, select {
   font-size: 0.82rem;
 }
 
+.lead-toolbar {
+  display: grid;
+  grid-template-columns: minmax(220px, 2fr) repeat(3, minmax(150px, 1fr)) auto;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+
+.lead-toolbar input,
+.lead-toolbar select {
+  width: 100%;
+  height: 42px;
+  border: 1px solid #dfe6ee;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: white;
+}
+
+.lead-results-meta {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.lead-directory {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+.lead-directory-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #dfe6ee;
+  border-radius: 12px;
+  background: white;
+}
+
+.lead-directory-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.lead-directory-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lead-directory-grid div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.lead-directory-grid strong {
+  color: var(--text);
+  font-size: 0.88rem;
+}
+
+.lead-directory-notes {
+  padding: 10px;
+  border: 1px solid #dfe6ee;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.lead-directory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+}
+
 @media (max-width: 1100px) {
   .customer-toolbar {
     grid-template-columns: repeat(2, minmax(180px, 1fr));

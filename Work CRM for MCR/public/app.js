@@ -76,11 +76,20 @@ function renderLeadCards(leads) {
           <span class="badge">${escapeHtml(normalizeLeadStage(lead.stage))}</span>
         </div>
         <div class="lead-directory-grid">
+          <div><span>Email</span><strong>${escapeHtml(lead.email || 'N/A')}</strong></div>
+          <div><span>Property</span><strong>${escapeHtml([lead.address, lead.city, lead.state, lead.zip].filter(Boolean).join(', ') || 'Not provided')}</strong></div>
           <div><span>Project value</span><strong>${money.format(Number(lead.value) || 0)}</strong></div>
           <div><span>Status</span><strong>${escapeHtml(lead.status || 'New')}</strong></div>
+          <div><span>Project / roof</span><strong>${escapeHtml([lead.projectType, lead.roofType].filter(Boolean).join(' / ') || 'Not provided')}</strong></div>
+          <div><span>Roof size / pitch</span><strong>${escapeHtml([lead.roofSize, lead.roofPitch].filter(Boolean).join(' / ') || 'Not provided')}</strong></div>
+          <div><span>Assigned rep</span><strong>${escapeHtml(lead.assignee || 'Unassigned')}</strong></div>
+          <div><span>Source</span><strong>${escapeHtml([lead.source, lead.sourceMonth].filter(Boolean).join(' / ') || 'Unknown')}</strong></div>
+          <div><span>Follow-up date</span><strong>${lead.followUpDate || 'Not set'}</strong></div>
+          <div><span>Next action date</span><strong>${lead.nextActionDate || 'Not set'}</strong></div>
           <div><span>Next action</span><strong>${escapeHtml(lead.nextAction || 'Follow up')}</strong></div>
           <div><span>Added</span><strong>${lead.createdAt ? new Date(lead.createdAt).toLocaleDateString() : 'Unknown'}</strong></div>
         </div>
+        ${lead.notes ? `<div class="lead-directory-notes"><strong>Notes:</strong> ${escapeHtml(lead.notes)}</div>` : ''}
         <div class="lead-directory-actions">
           <button class="secondary-btn edit-lead" data-id="${escapeHtml(lead.id)}" type="button">Edit</button>
           <button class="danger-btn delete-lead" data-id="${escapeHtml(lead.id)}" type="button">Delete</button>
@@ -111,7 +120,7 @@ function applyLeadFilters() {
   const sort = document.getElementById('lead-sort')?.value || 'newest';
 
   const filtered = allLeads.filter((lead) => {
-    const searchable = [lead.customer, lead.phone, lead.source, lead.nextAction, lead.status, lead.stage]
+    const searchable = [lead.customer, lead.phone, lead.email, lead.address, lead.city, lead.state, lead.zip, lead.source, lead.assignee, lead.projectType, lead.roofType, lead.nextAction, lead.status, lead.stage, lead.notes]
       .map((value) => String(value || '').toLowerCase()).join(' ');
     if (search && !searchable.includes(search)) return false;
     if (stage && normalizeLeadStage(lead.stage) !== stage) return false;
@@ -904,7 +913,7 @@ async function editLead(leadId) {
   setActiveTab('leads');
   const form = document.getElementById('lead-form-full');
   form.dataset.leadId = lead.id;
-  ['customer', 'phone', 'source', 'value', 'status'].forEach((field) => {
+  ['customer', 'phone', 'email', 'address', 'city', 'state', 'zip', 'source', 'sourceMonth', 'assignee', 'projectType', 'roofType', 'roofSize', 'roofPitch', 'followUpDate', 'nextActionDate', 'value', 'status', 'notes'].forEach((field) => {
     form.elements[field].value = lead[field] ?? '';
   });
   form.elements.nextAction.value = lead.nextAction || 'Follow up';

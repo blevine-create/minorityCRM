@@ -137,10 +137,24 @@
               <span>Quick capture</span>
             </div>
             <form id="lead-form-full">
-              <input name="customer" placeholder="Customer name" required />
-              <input name="phone" placeholder="Phone" required />
-              <input name="source" placeholder="Lead source" />
-              <input name="value" type="number" placeholder="Project value" />
+              <div class="form-grid">
+                <input name="customer" placeholder="Customer name" required />
+                <input name="phone" placeholder="Phone" required />
+                <input name="email" type="email" placeholder="Email" />
+                <input name="address" placeholder="Property address" />
+                <input name="city" placeholder="City" />
+                <input name="state" placeholder="State" />
+                <input name="zip" placeholder="ZIP code" />
+                <input name="source" placeholder="Lead source" />
+                <input name="sourceMonth" placeholder="Source month" />
+                <input name="assignee" placeholder="Assigned rep" />
+                <input name="projectType" placeholder="Project type" />
+                <input name="roofType" placeholder="Roof type" />
+                <input name="roofSize" placeholder="Roof size / squares" />
+                <input name="roofPitch" placeholder="Roof pitch" />
+                <input name="value" type="number" placeholder="Project value" />
+                <input name="followUpDate" type="date" aria-label="Follow-up date" />
+                <input name="nextActionDate" type="date" aria-label="Next action date" />
               <select name="status">
                 <option>New</option>
                 <option>Qualified</option>
@@ -163,6 +177,8 @@
                 <option>Lost</option>
                 <option>Won</option>
               </select>
+              </div>
+              <textarea name="notes" rows="4" placeholder="Notes, access instructions, concerns, budget, and follow-up details"></textarea>
               <button class="primary-btn lead-form-submit" type="submit">Save lead</button>
             </form>
           </div>
