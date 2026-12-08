@@ -33,7 +33,6 @@
         <nav class="main-nav">
           <button class="nav-item active" data-tab="dashboard">Dashboard</button>
           <button class="nav-item" data-tab="leads">Leads</button>
-          <button class="nav-item" data-tab="jobs">Jobs</button>
           <button class="nav-item" data-tab="estimates">Estimates</button>
           <button class="nav-item" data-tab="contracts">Contracts</button>
           <button class="nav-item" data-tab="contingencies">Contingencies</button>
@@ -181,49 +180,6 @@
               </div>
               <textarea name="notes" rows="4" placeholder="Notes, access instructions, concerns, budget, and follow-up details"></textarea>
               <button class="primary-btn lead-form-submit" type="submit">Save lead</button>
-            </form>
-          </div>
-        </section>
-
-        <section class="tab-panel" id="jobs-panel">
-          <div class="panel full-width-panel">
-            <div class="panel-header">
-              <h3>Jobs</h3>
-              <div class="panel-header-actions">
-                <span>Field execution</span>
-                <button class="primary-btn create-job-action" id="create-job-action" type="button">Create job</button>
-              </div>
-            </div>
-            <div id="job-list-full" class="jobs-list"></div>
-          </div>
-          <div class="panel form-panel">
-            <div class="panel-header">
-              <h3 id="job-form-title">Add job</h3>
-              <span>Book work</span>
-            </div>
-            <form id="job-form">
-              <div class="form-grid">
-                <input name="customer" placeholder="Customer" required />
-                <input name="phone" type="tel" placeholder="Customer phone" />
-                <input name="email" type="email" placeholder="Customer email" />
-                <input name="address" placeholder="Job site address" />
-                <input name="type" placeholder="Job type" required />
-                <input name="value" type="number" min="0" placeholder="Job value" required />
-                <select name="status">
-                  <option>Scheduled</option>
-                  <option>In progress</option>
-                  <option>On hold</option>
-                  <option>Completed</option>
-                </select>
-                <input name="crew" placeholder="Crew" />
-                <input name="scheduledDate" type="date" aria-label="Scheduled date" />
-                <input name="completionDate" type="date" aria-label="Completion date" />
-                <input name="nextMilestone" placeholder="Next milestone" />
-              </div>
-              <textarea name="scope" rows="3" placeholder="Scope of work"></textarea>
-              <textarea name="materials" rows="2" placeholder="Materials and selections"></textarea>
-              <textarea name="notes" rows="2" placeholder="Job notes"></textarea>
-              <button class="primary-btn" id="job-form-submit" type="submit">Save job</button>
             </form>
           </div>
         </section>

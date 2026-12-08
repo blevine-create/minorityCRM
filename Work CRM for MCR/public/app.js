@@ -794,8 +794,7 @@ async function convertEstimateToJob(estimateId) {
 
   const job = await response.json();
   await loadDashboard();
-  setActiveTab('jobs');
-  await editJob(job.id);
+  alert('Estimate converted to job');
 }
 
 async function deleteEstimate(estimateId) {
@@ -989,10 +988,9 @@ function renderReportBreakdown(title, groups, type) {
 
 async function loadDashboard() {
   try {
-    const [overview, leads, jobs, estimates, contracts, contingencies, users] = await Promise.all([
+    const [overview, leads, estimates, contracts, contingencies, users] = await Promise.all([
       fetchJson('/api/overview'),
       fetchJson('/api/leads'),
-      fetchJson('/api/jobs'),
       fetchJson('/api/estimates'),
       fetchJson('/api/contracts'),
       fetchJson('/api/contingencies'),
@@ -1002,11 +1000,9 @@ async function loadDashboard() {
     renderOverview(overview);
     pipelineLeads = leads;
     renderPipeline();
-    renderJobs(jobs);
     renderEstimates(estimates);
     renderEstimateOverview(estimates);
     renderLeads(leads, 'lead-list-full');
-    renderJobs(jobs, 'job-list-full');
     renderEstimates(estimates, 'estimate-list-full');
     renderContracts(contracts);
     renderContingencies(contingencies);
@@ -1101,62 +1097,6 @@ async function deleteLead(leadId) {
   if (!response.ok) throw new Error('Failed to delete lead');
   await loadDashboard();
   setActiveTab('leads');
-}
-
-async function handleJobSubmit(form) {
-  const formData = new FormData(form);
-  const payload = Object.fromEntries(formData.entries());
-  const jobId = form.dataset.jobId;
-
-  const response = await fetch(jobId ? `/api/jobs/${jobId}` : '/api/jobs', {
-    method: jobId ? 'PUT' : 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
-
-  if (!response.ok) {
-    throw new Error('Failed to save job');
-  }
-
-  form.reset();
-  delete form.dataset.jobId;
-  document.getElementById('job-form-title').textContent = 'Add job';
-  document.getElementById('job-form-submit').textContent = 'Save job';
-  await loadDashboard();
-}
-
-async function editJob(jobId) {
-  const jobs = await fetchJson('/api/jobs');
-  const job = jobs.find((item) => String(item.id) === String(jobId));
-  if (!job) return;
-
-  setActiveTab('jobs');
-  const form = document.getElementById('job-form');
-  form.dataset.jobId = job.id;
-  ['customer', 'phone', 'email', 'address', 'type', 'scope', 'materials', 'value', 'status', 'crew', 'nextMilestone', 'scheduledDate', 'completionDate', 'notes'].forEach((field) => {
-    form.elements[field].value = job[field] ?? '';
-  });
-  document.getElementById('job-form-title').textContent = 'Edit job';
-  document.getElementById('job-form-submit').textContent = 'Update job';
-  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-async function deleteJob(jobId) {
-  if (!window.confirm('Delete this job permanently?')) return;
-  const response = await fetch(`/api/jobs/${jobId}`, { method: 'DELETE' });
-  if (!response.ok) throw new Error('Failed to delete job');
-  await loadDashboard();
-  setActiveTab('jobs');
-}
-
-function startNewJob() {
-  setActiveTab('jobs');
-  const form = document.getElementById('job-form');
-  form.reset();
-  delete form.dataset.jobId;
-  document.getElementById('job-form-title').textContent = 'Add job';
-  document.getElementById('job-form-submit').textContent = 'Save job';
-  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 async function handleEstimateSubmit(form) {
@@ -1309,7 +1249,6 @@ const pageTitle = document.getElementById('page-title');
 const titles = {
   dashboard: 'Operations dashboard',
   leads: 'Lead management',
-  jobs: 'Job tracking',
   estimates: 'Estimate center',
   contracts: 'Contract center',
   contingencies: 'Insurance contingency forms',
@@ -1360,22 +1299,6 @@ document.getElementById('pipeline-new-lead').addEventListener('click', () => {
   setActiveTab('leads');
   form.scrollIntoView({ behavior: 'smooth', block: 'start' });
   form.elements.customer.focus();
-});
-
-document.getElementById('job-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  await handleJobSubmit(event.target);
-  setActiveTab('jobs');
-});
-document.getElementById('create-job-action')?.addEventListener('click', startNewJob);
-
-document.querySelectorAll('.jobs-list').forEach((list) => {
-  list.addEventListener('click', (event) => {
-    const button = event.target.closest('.edit-job');
-    if (button) editJob(button.dataset.id);
-    const deleteButton = event.target.closest('.delete-job');
-    if (deleteButton) deleteJob(deleteButton.dataset.id);
-  });
 });
 
 document.getElementById('estimate-form').addEventListener('submit', async (event) => {
@@ -1602,7 +1525,7 @@ function applyPermissions(role) {
   const isViewer = role === 'viewer';
   currentRole = role;
   document.getElementById('viewer-notice').hidden = !isViewer;
-  document.querySelectorAll('.form-panel, .edit-lead, .edit-job, .edit-estimate, .create-lead-action, .create-job-action, .delete-lead, .delete-job, .delete-customer, .delete-estimate, .convert-estimate, .email-estimate').forEach((element) => {
+  document.querySelectorAll('.form-panel, .edit-lead, .edit-estimate, .create-lead-action, .delete-lead, .delete-estimate, .convert-estimate, .email-estimate').forEach((element) => {
     element.hidden = isViewer;
   });
 }
