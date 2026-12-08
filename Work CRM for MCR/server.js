@@ -492,8 +492,31 @@ async function createContingencyPdfBuffer(contingency) {
     } catch (_) {}
   });
 
-  form.flatten();
-  const filledBytes = await pdf.save();
+  const page = pdf.getPages()[0];
+  const font = await pdf.embedFont(require('pdf-lib').StandardFonts.Helvetica);
+  const overlay = {
+    owner_names: [102, 620, 17], agreement_date: [472, 620, 17],
+    property_address: [112, 597, 17], city: [60, 574, 17], state: [307, 574, 17], zip: [385, 574, 17],
+    inspection_date: [524, 574, 17], owner_phone: [69, 551, 17], owner_email: [274, 551, 17],
+    insurance_carrier: [112, 506, 17], storm_loss_date: [488, 506, 17], claim_number: [100, 483, 17],
+    policy_number: [383, 483, 17], representative_name: [125, 460, 17], representative_license: [480, 460, 17],
+    representative_phone: [89, 437, 17], representative_email: [332, 437, 17], damage_location_notes: [175, 360, 17]
+  };
+  Object.entries(overlay).forEach(([name, [x, y, maxWidth]]) => {
+    const value = textFields[name];
+    if (!value) return;
+    page.drawText(String(value).slice(0, 70), { x, y, size: 8.5, font, maxWidth });
+  });
+
+  const checkboxOverlay = {
+    slope_front: [113, 398], slope_rear: [199, 398], slope_left: [285, 398], slope_right: [371, 398], slope_all: [457, 398],
+    area_main_roof: [113, 381], area_garage: [199, 381], area_addition: [285, 381], area_shed: [371, 381], area_interior: [457, 381]
+  };
+  Object.entries(checkboxOverlay).forEach(([name, [x, y]]) => {
+    if (checkboxFields[name]) page.drawText('X', { x: x + 1, y: y + 1, size: 7, font });
+  });
+
+  const filledBytes = await pdf.save({ useObjectStreams: false });
   return Buffer.from(filledBytes);
 }
 
@@ -1149,8 +1172,7 @@ function createApp(options = {}) {
         } catch (_) {}
       });
 
-      form.flatten();
-      const filledBytes = await pdf.save();
+      const filledBytes = await pdf.save({ useObjectStreams: false });
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `inline; filename="${contingency.ownerNames || 'contingency'}-contingency.pdf"`);
       res.send(Buffer.from(filledBytes));
@@ -1186,9 +1208,9 @@ function createApp(options = {}) {
             recipientId: '1',
             routingOrder: '1',
             tabs: {
-              signHereTabs: [{ documentId: '1', pageNumber: '1', xPosition: '120', yPosition: '620' }],
-              fullNameTabs: [{ documentId: '1', pageNumber: '1', xPosition: '140', yPosition: '660' }],
-              dateSignedTabs: [{ documentId: '1', pageNumber: '1', xPosition: '470', yPosition: '660' }]
+              signHereTabs: [{ documentId: '1', pageNumber: '1', xPosition: '120', yPosition: '695' }],
+              fullNameTabs: [{ documentId: '1', pageNumber: '1', xPosition: '140', yPosition: '735' }],
+              dateSignedTabs: [{ documentId: '1', pageNumber: '1', xPosition: '470', yPosition: '735' }]
             }
           }]
         }

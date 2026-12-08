@@ -180,6 +180,37 @@ test('contingency DocuSign sending reports missing configuration clearly', async
   }
 });
 
+test('contingency PDF keeps template text and populates owner fields', async () => {
+  const { PDFDocument } = require('pdf-lib');
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+
+  try {
+    const port = server.address().port;
+    const cookie = await login(port);
+    const createResponse = await fetch(`http://127.0.0.1:${port}/api/contingencies`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ ownerNames: 'Test Owner', ownerEmail: 'test@example.com', propertyAddress: '123 Test St', city: 'Baltimore', state: 'MD', zip: '21201', insuranceCarrier: 'Test Insurance', claimNumber: 'CLAIM-123', slopeFront: true, areaMainRoof: true })
+    });
+    const contingency = await createResponse.json();
+
+    const pdfResponse = await fetch(`http://127.0.0.1:${port}/api/contingencies/${contingency.id}/pdf`, { headers: { Cookie: cookie } });
+    assert.equal(pdfResponse.status, 200);
+    assert.equal(pdfResponse.headers.get('content-type'), 'application/pdf');
+
+    const bytes = new Uint8Array(await pdfResponse.arrayBuffer());
+    const pdf = await PDFDocument.load(bytes);
+    assert.equal(pdf.getPages().length, 1);
+
+    const form = pdf.getForm();
+    assert.equal(form.getTextField('owner_names').getText(), 'Test Owner');
+    assert.equal(form.getTextField('property_address').getText(), '123 Test St');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('lead stages are restricted to the approved pipeline list', async () => {
   assert.equal(LEAD_PIPELINE_STAGES.length, 13);
   assert.equal(normalizeLeadStage('estimate is needed'), 'Estimate is Needed');
