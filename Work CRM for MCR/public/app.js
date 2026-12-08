@@ -119,6 +119,12 @@ function applyLeadFilters() {
   const status = document.getElementById('lead-status-filter')?.value || '';
   const sort = document.getElementById('lead-sort')?.value || 'newest';
 
+  if (!search && !stage && !status) {
+    document.getElementById('lead-results-meta').textContent = 'Enter a search or choose a filter to view leads';
+    renderLeadCards([]);
+    return;
+  }
+
   const filtered = allLeads.filter((lead) => {
     const searchable = [lead.customer, lead.phone, lead.email, lead.address, lead.city, lead.state, lead.zip, lead.source, lead.assignee, lead.projectType, lead.roofType, lead.nextAction, lead.status, lead.stage, lead.notes]
       .map((value) => String(value || '').toLowerCase()).join(' ');
@@ -143,7 +149,8 @@ function clearLeadFilters() {
   document.getElementById('lead-stage-filter').value = '';
   document.getElementById('lead-status-filter').value = '';
   document.getElementById('lead-sort').value = 'newest';
-  applyLeadFilters();
+  document.getElementById('lead-results-meta').textContent = 'Enter a search or choose a filter to view leads';
+  renderLeadCards([]);
 }
 
 function renderLeads(leads, targetId = 'leads') {
