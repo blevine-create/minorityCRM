@@ -845,6 +845,44 @@ function createApp(options = {}) {
     res.json({ deleted: true, id: job.id });
   });
 
+  app.post('/api/contracts/:id/refresh-docusign', async (req, res) => {
+    const contract = state.contracts.find((item) => String(item.id) === req.params.id);
+    if (!contract || !contract.docusignEnvelopeId) return res.status(404).json({ error: 'Contract envelope not found' });
+    try {
+      const auth = await getDocuSignAccessToken();
+      const url = `${auth.baseUri.replace(/\/$/, '')}/restapi/v2.1/accounts/${auth.accountId}/envelopes/${encodeURIComponent(contract.docusignEnvelopeId)}`;
+      const response = await fetch(url, { headers: { Authorization: `Bearer ${auth.accessToken}` } });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) return res.status(response.status).json({ error: data.message || 'Unable to refresh envelope status' });
+      contract.status = data.status === 'completed' ? 'Signed' : data.status === 'sent' ? 'Sent' : data.status || contract.status;
+      contract.signatureStatus = contract.status;
+      contract.updatedAt = new Date().toISOString();
+      await storage.save();
+      res.json(contract);
+    } catch (error) {
+      return res.status(500).json({ error: error.message || 'Unable to refresh envelope status' });
+    }
+  });
+
+  app.post('/api/contingencies/:id/refresh-docusign', async (req, res) => {
+    const contingency = state.contingencies.find((item) => String(item.id) === req.params.id);
+    if (!contingency || !contingency.docusignEnvelopeId) return res.status(404).json({ error: 'Contingency envelope not found' });
+    try {
+      const auth = await getDocuSignAccessToken();
+      const url = `${auth.baseUri.replace(/\/$/, '')}/restapi/v2.1/accounts/${auth.accountId}/envelopes/${encodeURIComponent(contingency.docusignEnvelopeId)}`;
+      const response = await fetch(url, { headers: { Authorization: `Bearer ${auth.accessToken}` } });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) return res.status(response.status).json({ error: data.message || 'Unable to refresh envelope status' });
+      contingency.status = data.status === 'completed' ? 'Signed' : data.status === 'sent' ? 'Sent' : data.status || contingency.status;
+      contingency.signatureStatus = contingency.status;
+      contingency.updatedAt = new Date().toISOString();
+      await storage.save();
+      res.json(contingency);
+    } catch (error) {
+      return res.status(500).json({ error: error.message || 'Unable to refresh envelope status' });
+    }
+  });
+
   app.get('/api/contracts', async (req, res) => {
     res.json(state.contracts);
   });

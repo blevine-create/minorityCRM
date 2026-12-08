@@ -639,7 +639,7 @@ function applyContingencyFilters() {
       <div class="action-row">
         <button class="secondary-btn view-contingency" data-id="${escapeHtml(item.id)}" type="button">View</button>
         <button class="primary-btn print-contingency" data-id="${escapeHtml(item.id)}" type="button">Print / PDF</button>
-        <button class="primary-btn send-contingency-docusign" data-id="${escapeHtml(item.id)}" type="button">Send for Signature</button>
+        <button class="primary-btn send-contingency-docusign" data-id="${escapeHtml(item.id)}" type="button">${item.signatureStatus === 'Sent' ? 'Refresh Status' : 'Send for Signature'}</button>
         <button class="danger-btn delete-contingency" data-id="${escapeHtml(item.id)}" type="button">Delete</button>
       </div>
     </article>
@@ -717,6 +717,15 @@ function viewContingency(contingencyId) {
 async function sendContingencyForSignature(contingencyId) {
   const contingency = allContingencies.find((item) => String(item.id) === String(contingencyId));
   if (!contingency) throw new Error('Contingency not found');
+
+  if (contingency.signatureStatus === 'Sent' && contingency.docusignEnvelopeId) {
+    const response = await fetch(`/api/contingencies/${contingencyId}/refresh-docusign`, { method: 'POST' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Unable to refresh DocuSign status');
+    await loadDashboard();
+    alert(`Contingency status: ${data.signatureStatus || data.status || 'Updated'}`);
+    return;
+  }
 
   const signerEmail = window.prompt('Owner email', contingency.ownerEmail || '');
   if (!signerEmail) return;
@@ -1426,6 +1435,15 @@ document.getElementById('clear-contract-filters')?.addEventListener('click', cle
 async function sendContractForSignature(contractId) {
   const contract = allContracts.find((item) => String(item.id) === String(contractId));
   if (!contract) throw new Error('Contract not found');
+
+  if (contract.signatureStatus === 'Sent' && contract.docusignEnvelopeId) {
+    const response = await fetch(`/api/contracts/${contractId}/refresh-docusign`, { method: 'POST' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Unable to refresh DocuSign status');
+    await loadDashboard();
+    alert(`Contract status: ${data.signatureStatus || data.status || 'Updated'}`);
+    return;
+  }
 
   const signerEmail = window.prompt('Customer email', contract.email || '');
   if (!signerEmail) return;
