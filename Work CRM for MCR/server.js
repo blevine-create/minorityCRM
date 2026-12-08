@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
+const multer = require('multer');
 const { PDFDocument: PdfLibDocument } = require('pdf-lib');
 const PDFDocument = require('pdfkit');
 const jwt = require('jsonwebtoken');
@@ -591,6 +592,18 @@ function createApp(options = {}) {
   const state = JSON.parse(JSON.stringify(defaultState));
   const storage = createStorage(persistFile, state);
   app.locals.ready = storage.ready;
+  const contractUploadDir = path.join(__dirname, 'uploads', 'contracts');
+  fs.mkdirSync(contractUploadDir, { recursive: true });
+  app.use('/uploads/contracts', express.static(contractUploadDir));
+
+  const contractUpload = multer({
+    dest: contractUploadDir,
+    limits: { fileSize: 15 * 1024 * 1024 },
+    fileFilter: (_req, file, callback) => {
+      callback(null, /^image\/(jpeg|png|gif|webp)$/.test(file.mimetype));
+    }
+  });
+
   if (options.clearCustomers) {
     app.locals.ready = storage.ready.then(async () => {
       state.customers.splice(0, state.customers.length);
@@ -955,6 +968,7 @@ function createApp(options = {}) {
       attachments: estimate.attachments || '',
       specialTerms: estimate.specialTerms || '',
       estimateNotes: estimate.estimateNotes || '',
+      photos: [],
       signatureStatus: 'Not sent'
     };
 
@@ -971,6 +985,47 @@ function createApp(options = {}) {
     addAuditEvent(state, req.user, 'updated', 'contract', contract);
     await storage.save();
     res.json(contract);
+  });
+
+  app.post('/api/contracts/:id/photos', contractUpload.single('photo'), async (req, res) => {
+    const contract = state.contracts.find((item) => String(item.id) === req.params.id);
+    if (!contract) return res.status(404).json({ error: 'Contract not found' });
+    if (!req.file) return res.status(400).json({ error: 'A valid image file is required.' });
+
+    const ext = path.extname(req.file.originalname || '').toLowerCase();
+    const safeName = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}${ext}`;
+    const destination = path.join(contractUploadDir, safeName);
+    fs.renameSync(req.file.path, destination);
+
+    const photo = {
+      id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+      name: req.file.originalname || safeName,
+      filename: safeName,
+      url: `/uploads/contracts/${safeName}`,
+      mimeType: req.file.mimetype,
+      size: req.file.size,
+      uploadedAt: new Date().toISOString()
+    };
+    contract.photos = Array.isArray(contract.photos) ? contract.photos : [];
+    contract.photos.unshift(photo);
+    addAuditEvent(state, req.user, 'uploaded contract photo', 'contract', contract);
+    await storage.save();
+    res.status(201).json(photo);
+  });
+
+  app.delete('/api/contracts/:id/photos/:photoId', async (req, res) => {
+    const contract = state.contracts.find((item) => String(item.id) === req.params.id);
+    if (!contract) return res.status(404).json({ error: 'Contract not found' });
+    const photos = Array.isArray(contract.photos) ? contract.photos : [];
+    const photo = photos.find((item) => String(item.id) === req.params.photoId);
+    if (!photo) return res.status(404).json({ error: 'Photo not found' });
+
+    const filePath = path.join(contractUploadDir, photo.filename);
+    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    contract.photos = photos.filter((item) => String(item.id) !== req.params.photoId);
+    addAuditEvent(state, req.user, 'deleted contract photo', 'contract', contract);
+    await storage.save();
+    res.json({ deleted: true, id: photo.id });
   });
 
   app.post('/api/contracts/:id/send-docusign', async (req, res) => {

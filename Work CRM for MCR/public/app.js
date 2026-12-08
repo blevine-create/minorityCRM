@@ -510,6 +510,7 @@ function applyContractFilters() {
       <div class="meta">${escapeHtml(contract.customer || 'Unknown customer')} • ${escapeHtml(contract.project || 'Construction contract')}</div>
       <div class="meta">${escapeHtml(contract.propertyAddress || 'No project address')}</div>
       <div class="meta"><strong>Total:</strong> ${money.format(contract.total || 0)}</div>
+      <div class="meta"><strong>Photos:</strong> ${(contract.photos || []).length}</div>
       <span class="badge">${escapeHtml(contract.status || 'Draft')}</span>
       <div class="action-row">
         <button class="secondary-btn view-contract" data-id="${escapeHtml(contract.id)}" type="button">View</button>
@@ -541,6 +542,10 @@ function viewContract(contractId) {
     <div class="mcr-estimate-document contract-document">
       <div class="mcr-estimate-toolbar">
         <span class="badge">${escapeHtml(contract.status || 'Draft')}</span>
+        <label class="primary-btn contract-photo-button">
+          Attach Photo
+          <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" data-contract-photo="${escapeHtml(contract.id)}" hidden />
+        </label>
         <button class="primary-btn print-contract-detail" data-id="${escapeHtml(contract.id)}" type="button">Print / Save PDF</button>
         <button class="primary-btn send-contract-docusign" data-id="${escapeHtml(contract.id)}" type="button">Send for Signature</button>
       </div>
@@ -573,6 +578,17 @@ function viewContract(contractId) {
         <h3>Project schedule and payments</h3>
         <p><strong>Start:</strong> ${escapeHtml(contract.startDate || 'To be scheduled')} &nbsp; <strong>Completion:</strong> ${escapeHtml(contract.endDate || 'To be scheduled')} &nbsp; <strong>Duration:</strong> ${escapeHtml(contract.duration || 'To be determined')}</p>
         <table class="mcr-payment-table"><thead><tr><th>Milestone</th><th>Amount</th><th>Condition</th></tr></thead><tbody><tr><td>Initial deposit</td><td>${money.format(contract.deposit || 0)}</td><td>Due only after both parties sign this contract</td></tr><tr><td>Progress payment</td><td>${money.format(contract.progressPayment || 0)}</td><td>${escapeHtml(contract.progressTrigger || 'Agreed progress milestone')}</td></tr><tr><td>Final payment</td><td>${money.format(contract.finalPayment || 0)}</td><td>${escapeHtml(contract.finalTrigger || 'At completion')}</td></tr></tbody></table>
+      </section>
+      <section class="mcr-estimate-section">
+        <h3>Contract photos</h3>
+        <div class="contract-photo-grid">
+          ${(contract.photos || []).map((photo) => `
+            <div class="contract-photo-item">
+              <a href="${escapeHtml(photo.url)}" target="_blank" rel="noopener"><img src="${escapeHtml(photo.url)}" alt="${escapeHtml(photo.name)}" /></a>
+              <button class="danger-btn delete-contract-photo" data-contract-id="${escapeHtml(contract.id)}" data-photo-id="${escapeHtml(photo.id)}" type="button">Delete</button>
+            </div>
+          `).join('') || '<p class="muted">No photos attached.</p>'}
+        </div>
       </section>
       <section class="mcr-estimate-section mcr-estimate-customer-direction">
         <h3>Agreement and signatures</h3>
@@ -1439,12 +1455,41 @@ document.getElementById('contracts-list')?.addEventListener('click', async (even
     if (response.ok) await loadDashboard();
   }
 });
-document.getElementById('contract-detail')?.addEventListener('click', (event) => {
+document.getElementById('contract-detail')?.addEventListener('click', async (event) => {
+  const deletePhotoButton = event.target.closest('.delete-contract-photo');
+  if (deletePhotoButton) {
+    if (window.confirm('Delete this contract photo?')) {
+      const contractId = deletePhotoButton.dataset.contractId;
+      const photoId = deletePhotoButton.dataset.photoId;
+      const response = await fetch(`/api/contracts/${contractId}/photos/${photoId}`, { method: 'DELETE' });
+      if (response.ok) {
+        await loadDashboard();
+        viewContract(contractId);
+      } else {
+        alert('Failed to delete photo');
+      }
+    }
+  }
   const printButton = event.target.closest('.print-contract-detail');
   if (printButton) printContract(printButton.dataset.id);
   const sendButton = event.target.closest('.send-contract-docusign');
   if (sendButton) {
     sendContractForSignature(sendButton.dataset.id).catch((error) => alert(error.message));
+  }
+});
+
+document.getElementById('contract-detail')?.addEventListener('change', async (event) => {
+  const input = event.target.closest('[data-contract-photo]');
+  if (!input?.files?.[0]) return;
+  const formData = new FormData();
+  formData.append('photo', input.files[0]);
+  const response = await fetch(`/api/contracts/${input.dataset.contractPhoto}/photos`, { method: 'POST', body: formData });
+  if (response.ok) {
+    await loadDashboard();
+    viewContract(input.dataset.contractPhoto);
+  } else {
+    const data = await response.json().catch(() => ({}));
+    alert(data.error || 'Failed to upload photo');
   }
 });
 
