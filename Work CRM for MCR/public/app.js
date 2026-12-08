@@ -639,6 +639,7 @@ function applyContingencyFilters() {
       <div class="action-row">
         <button class="secondary-btn view-contingency" data-id="${escapeHtml(item.id)}" type="button">View</button>
         <button class="primary-btn print-contingency" data-id="${escapeHtml(item.id)}" type="button">Print / PDF</button>
+        <button class="primary-btn send-contingency-docusign" data-id="${escapeHtml(item.id)}" type="button">Send for Signature</button>
         <button class="danger-btn delete-contingency" data-id="${escapeHtml(item.id)}" type="button">Delete</button>
       </div>
     </article>
@@ -711,6 +712,26 @@ function viewContingency(contingencyId) {
   `;
   root.hidden = false;
   root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function sendContingencyForSignature(contingencyId) {
+  const contingency = allContingencies.find((item) => String(item.id) === String(contingencyId));
+  if (!contingency) throw new Error('Contingency not found');
+
+  const signerEmail = window.prompt('Owner email', contingency.ownerEmail || '');
+  if (!signerEmail) return;
+  const signerName = window.prompt('Owner name', contingency.ownerNames || '') || contingency.ownerNames || '';
+
+  const response = await fetch(`/api/contingencies/${contingencyId}/send-docusign`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ signerEmail: signerEmail.trim(), signerName: signerName.trim() })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Unable to send contingency for signature');
+
+  await loadDashboard();
+  alert(`Contingency sent for signature to ${data.signerEmail || signerEmail}`);
 }
 
 async function saveContingency(id) {
@@ -1431,6 +1452,8 @@ document.getElementById('contingencies-list')?.addEventListener('click', async (
   if (viewButton) viewContingency(viewButton.dataset.id);
   const printButton = event.target.closest('.print-contingency');
   if (printButton) printContingency(printButton.dataset.id);
+  const sendButton = event.target.closest('.send-contingency-docusign');
+  if (sendButton) sendContingencyForSignature(sendButton.dataset.id).catch((error) => alert(error.message));
   const deleteButton = event.target.closest('.delete-contingency');
   if (deleteButton && window.confirm('Delete this contingency?')) {
     const response = await fetch(`/api/contingencies/${deleteButton.dataset.id}`, { method: 'DELETE' });
@@ -1449,6 +1472,8 @@ document.getElementById('contingency-detail')?.addEventListener('click', async (
   }
   const printButton = event.target.closest('.print-contingency-detail');
   if (printButton) printContingency(printButton.dataset.id);
+  const sendButton = event.target.closest('.send-contingency-docusign');
+  if (sendButton) sendContingencyForSignature(sendButton.dataset.id).catch((error) => alert(error.message));
 });
 
 document.getElementById('contracts-list')?.addEventListener('click', async (event) => {

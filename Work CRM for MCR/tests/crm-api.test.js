@@ -145,6 +145,41 @@ test('expanded lead details are saved and updated', async () => {
   }
 });
 
+test('contingency DocuSign sending reports missing configuration clearly', async () => {
+  const app = createApp({ persistFile: ':memory:' });
+  const server = app.listen(0);
+  const keys = ['DOCUSIGN_INTEGRATION_KEY','DOCUSIGN_USER_ID','DOCUSIGN_PRIVATE_KEY','DOCUSIGN_PRIVATE_KEY_PATH'];
+  const oldValues = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  keys.forEach((key) => delete process.env[key]);
+
+  try {
+    const port = server.address().port;
+    const cookie = await login(port);
+    const createResponse = await fetch(`http://127.0.0.1:${port}/api/contingencies`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ ownerNames: 'Owner', ownerEmail: 'owner@example.com', propertyAddress: '123 Main St' })
+    });
+    const contingency = await createResponse.json();
+
+    const sendResponse = await fetch(`http://127.0.0.1:${port}/api/contingencies/${contingency.id}/send-docusign`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ signerEmail: 'owner@example.com', signerName: 'Owner' })
+    });
+    const body = await sendResponse.json();
+
+    assert.equal(sendResponse.status, 503);
+    assert.match(body.error, /DocuSign configuration missing/);
+  } finally {
+    keys.forEach((key) => {
+      if (oldValues[key]) process.env[key] = oldValues[key];
+      else delete process.env[key];
+    });
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('lead stages are restricted to the approved pipeline list', async () => {
   assert.equal(LEAD_PIPELINE_STAGES.length, 13);
   assert.equal(normalizeLeadStage('estimate is needed'), 'Estimate is Needed');

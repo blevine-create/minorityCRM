@@ -438,6 +438,65 @@ function createContractPdfBuffer(contract) {
   });
 }
 
+async function createContingencyPdfBuffer(contingency) {
+  const templatePath = path.join(__dirname, 'public', 'MCR_Insurance_Roofing_Contingency_Form.pdf');
+  const templateBytes = fs.readFileSync(templatePath);
+  const pdf = await PdfLibDocument.load(templateBytes);
+  const form = pdf.getForm();
+
+  const textFields = {
+    owner_names: contingency.ownerNames,
+    agreement_date: contingency.agreementDate,
+    property_address: contingency.propertyAddress,
+    city: contingency.city,
+    state: contingency.state,
+    zip: contingency.zip,
+    inspection_date: contingency.inspectionDate,
+    owner_phone: contingency.ownerPhone,
+    owner_email: contingency.ownerEmail,
+    insurance_carrier: contingency.insuranceCarrier,
+    storm_loss_date: contingency.stormLossDate,
+    claim_number: contingency.claimNumber,
+    policy_number: contingency.policyNumber,
+    representative_name: contingency.representativeName,
+    representative_license: contingency.representativeLicense,
+    representative_phone: contingency.representativePhone,
+    representative_email: contingency.representativeEmail,
+    damage_location_notes: contingency.damageLocationNotes,
+    signature_date_1: contingency.owner1SignatureDate,
+    signature_date_2: contingency.owner2SignatureDate,
+    signature_date_3: contingency.representativeSignatureDate
+  };
+
+  Object.entries(textFields).forEach(([name, value]) => {
+    try { form.getTextField(name).setText(String(value || '')); } catch (_) {}
+  });
+
+  const checkboxFields = {
+    slope_front: contingency.slopeFront,
+    slope_rear: contingency.slopeRear,
+    slope_left: contingency.slopeLeft,
+    slope_right: contingency.slopeRight,
+    slope_all: contingency.slopeAll,
+    area_main_roof: contingency.areaMainRoof,
+    area_garage: contingency.areaGarage,
+    area_addition: contingency.areaAddition,
+    area_shed: contingency.areaShed,
+    area_interior: contingency.areaInterior
+  };
+
+  Object.entries(checkboxFields).forEach(([name, checked]) => {
+    try {
+      const field = form.getCheckBox(name);
+      if (checked) field.check(); else field.uncheck();
+    } catch (_) {}
+  });
+
+  form.flatten();
+  const filledBytes = await pdf.save();
+  return Buffer.from(filledBytes);
+}
+
 function getPrivateKey() {
   if (process.env.DOCUSIGN_PRIVATE_KEY) return process.env.DOCUSIGN_PRIVATE_KEY.replace(/\\n/g, '\n');
   const keyPath = process.env.DOCUSIGN_PRIVATE_KEY_PATH;
@@ -1059,6 +1118,71 @@ function createApp(options = {}) {
       res.send(Buffer.from(filledBytes));
     } catch (error) {
       res.status(500).json({ error: error.message || 'Unable to generate contingency PDF' });
+    }
+  });
+
+  app.post('/api/contingencies/:id/send-docusign', async (req, res) => {
+    const contingency = state.contingencies.find((item) => String(item.id) === req.params.id);
+    if (!contingency) return res.status(404).json({ error: 'Contingency not found' });
+
+    const signerEmail = String(req.body.signerEmail || contingency.ownerEmail || '').trim();
+    const signerName = String(req.body.signerName || contingency.ownerNames || '').trim();
+    if (!signerEmail) return res.status(400).json({ error: 'Signer email is required.' });
+
+    try {
+      const auth = await getDocuSignAccessToken();
+      const pdfBuffer = await createContingencyPdfBuffer(contingency);
+      const envelope = {
+        status: 'sent',
+        emailSubject: `MCR Insurance Roofing Contingency for signature`,
+        documents: [{
+          documentBase64: pdfBuffer.toString('base64'),
+          name: `MCR-Contingency-${contingency.id}.pdf`,
+          fileExtension: 'pdf',
+          documentId: '1'
+        }],
+        recipients: {
+          signers: [{
+            email: signerEmail,
+            name: signerName,
+            recipientId: '1',
+            routingOrder: '1',
+            tabs: {
+              signHereTabs: [{ documentId: '1', pageNumber: '1', xPosition: '120', yPosition: '620' }],
+              fullNameTabs: [{ documentId: '1', pageNumber: '1', xPosition: '140', yPosition: '660' }],
+              dateSignedTabs: [{ documentId: '1', pageNumber: '1', xPosition: '470', yPosition: '660' }]
+            }
+          }]
+        }
+      };
+
+      const envelopeUrl = `${auth.baseUri.replace(/\/$/, '')}/restapi/v2.1/accounts/${auth.accountId}/envelopes`;
+      const envelopeResponse = await fetch(envelopeUrl, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${auth.accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(envelope)
+      });
+      const envelopeText = await envelopeResponse.text();
+      let envelopeData = {};
+      try { envelopeData = JSON.parse(envelopeText); } catch (_) {}
+      if (!envelopeResponse.ok) return res.status(envelopeResponse.status).json({ error: envelopeData.message || envelopeText || 'DocuSign envelope could not be created.' });
+
+      contingency.status = 'Sent';
+      contingency.signatureStatus = 'Sent';
+      contingency.docusignEnvelopeId = envelopeData.envelopeId || '';
+      contingency.signerEmail = signerEmail;
+      contingency.signerName = signerName;
+      contingency.sentAt = new Date().toISOString();
+      contingency.updatedAt = new Date().toISOString();
+      addAuditEvent(state, req.user, 'sent contingency for signature', 'contingency', contingency);
+      await storage.save();
+
+      return res.status(201).json({ envelopeId: contingency.docusignEnvelopeId, signerEmail, signerName, status: 'Sent' });
+    } catch (error) {
+      if (String(error.message || '').includes('DocuSign configuration missing')) {
+        return res.status(503).json({ error: error.message });
+      }
+      return res.status(500).json({ error: error.message || 'Unable to send contingency through DocuSign.' });
     }
   });
 
