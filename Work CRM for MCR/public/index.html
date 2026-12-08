@@ -36,6 +36,7 @@
           <button class="nav-item" data-tab="jobs">Jobs</button>
           <button class="nav-item" data-tab="estimates">Estimates</button>
           <button class="nav-item" data-tab="contracts">Contracts</button>
+          <button class="nav-item" data-tab="contingencies">Contingencies</button>
           <button class="nav-item" data-tab="reports">Reports</button>
         </nav>
       </aside>
@@ -470,6 +471,24 @@
             <div id="contracts-list" class="contract-grid"></div>
           </div>
           <div class="panel estimate-detail-panel" id="contract-detail" hidden></div>
+        </section>
+
+        <section class="tab-panel" id="contingencies-panel">
+          <div class="panel full-width-panel">
+            <div class="panel-header">
+              <h3>Insurance Contingencies</h3>
+              <span>Inspection authorization forms</span>
+            </div>
+            <div class="customer-toolbar">
+              <input id="contingency-search" type="search" placeholder="Search owner, address, claim, or carrier" aria-label="Search contingencies" />
+              <select id="contingency-status-filter" aria-label="Filter contingencies by status"><option value="">All statuses</option><option>Draft</option><option>Completed</option><option>Sent</option><option>Signed</option></select>
+              <button class="secondary-btn" id="clear-contingency-filters" type="button">Clear filters</button>
+              <button class="primary-btn" id="new-contingency" type="button">+ New contingency</button>
+            </div>
+            <div class="customer-results-meta" id="contingency-results-meta">0 contingencies</div>
+            <div id="contingencies-list" class="contract-grid"></div>
+          </div>
+          <div class="panel estimate-detail-panel" id="contingency-detail" hidden></div>
         </section>
 
         <section class="tab-panel" id="reports-panel">

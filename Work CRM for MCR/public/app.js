@@ -594,7 +594,147 @@ async function createContractFromEstimate(estimateId) {
   viewContract(contract.id);
 }
 
+async function createContingency() {
+  const response = await fetch('/api/contingencies', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'Draft', agreementDate: new Date().toISOString().slice(0, 10) })
+  });
+  if (!response.ok) throw new Error('Failed to create contingency');
+  const contingency = await response.json();
+  await loadDashboard();
+  setActiveTab('contingencies');
+  viewContingency(contingency.id);
+}
+
+let allContingencies = [];
+
+function renderContingencies(contingencies) {
+  allContingencies = Array.isArray(contingencies) ? contingencies : [];
+  applyContingencyFilters();
+}
+
+function getFilteredContingencies() {
+  const search = (document.getElementById('contingency-search')?.value || '').toLowerCase().trim();
+  const status = document.getElementById('contingency-status-filter')?.value || '';
+  return allContingencies.filter((item) => {
+    const searchable = [item.ownerNames, item.propertyAddress, item.city, item.state, item.zip, item.insuranceCarrier, item.claimNumber, item.policyNumber]
+      .map((value) => String(value || '').toLowerCase()).join(' ');
+    return (!search || searchable.includes(search)) && (!status || item.status === status);
+  }).sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+}
+
+function applyContingencyFilters() {
+  const items = getFilteredContingencies();
+  const meta = document.getElementById('contingency-results-meta');
+  if (meta) meta.textContent = `${items.length} of ${allContingencies.length} contingencies`;
+  const root = document.getElementById('contingencies-list');
+  if (!root) return;
+  root.innerHTML = items.map((item) => `
+    <article class="customer-card contract-card">
+      <strong>${escapeHtml(item.ownerNames || 'Unnamed owner')}</strong>
+      <div class="meta">${escapeHtml(item.propertyAddress || 'No property address')}${item.city ? ` • ${escapeHtml(item.city)}` : ''}${item.state ? `, ${escapeHtml(item.state)}` : ''}</div>
+      <div class="meta">Claim: ${escapeHtml(item.claimNumber || 'N/A')} • Carrier: ${escapeHtml(item.insuranceCarrier || 'N/A')}</div>
+      <span class="badge">${escapeHtml(item.status || 'Draft')}</span>
+      <div class="action-row">
+        <button class="secondary-btn view-contingency" data-id="${escapeHtml(item.id)}" type="button">View</button>
+        <button class="primary-btn print-contingency" data-id="${escapeHtml(item.id)}" type="button">Print / PDF</button>
+        <button class="danger-btn delete-contingency" data-id="${escapeHtml(item.id)}" type="button">Delete</button>
+      </div>
+    </article>
+  `).join('') || '<p class="pipeline-empty">No contingencies match the current filters.</p>';
+}
+
+function clearContingencyFilters() {
+  document.getElementById('contingency-search').value = '';
+  document.getElementById('contingency-status-filter').value = '';
+  applyContingencyFilters();
+}
+
+function viewContingency(contingencyId) {
+  const item = allContingencies.find((entry) => String(entry.id) === String(contingencyId));
+  if (!item) return;
+  const root = document.getElementById('contingency-detail');
+  if (!root) return;
+
+  const checked = (value) => value ? 'checked' : '';
+  root.innerHTML = `
+    <div class="mcr-estimate-document contract-document">
+      <div class="mcr-estimate-toolbar">
+        <span class="badge">${escapeHtml(item.status || 'Draft')}</span>
+        <button class="primary-btn save-contingency" data-id="${escapeHtml(item.id)}" type="button">Save</button>
+        <button class="primary-btn print-contingency-detail" data-id="${escapeHtml(item.id)}" type="button">Print / PDF</button>
+      </div>
+      <header class="mcr-estimate-header">
+        <div class="mcr-estimate-title">
+          <p>Insurance Roofing Contingency Agreement</p>
+          <span>Inspection authorization and conditional contractor selection</span>
+        </div>
+      </header>
+      <form id="contingency-form" class="form-grid" data-contingency-id="${escapeHtml(item.id)}">
+        <label class="field-label"><span>Owner name(s)</span><input name="ownerNames" value="${escapeHtml(item.ownerNames || '')}" /></label>
+        <label class="field-label"><span>Agreement date</span><input name="agreementDate" type="date" value="${escapeHtml(item.agreementDate || '')}" /></label>
+        <label class="field-label"><span>Property address</span><input name="propertyAddress" value="${escapeHtml(item.propertyAddress || '')}" /></label>
+        <label class="field-label"><span>City</span><input name="city" value="${escapeHtml(item.city || '')}" /></label>
+        <label class="field-label"><span>State</span><input name="state" value="${escapeHtml(item.state || '')}" /></label>
+        <label class="field-label"><span>ZIP</span><input name="zip" value="${escapeHtml(item.zip || '')}" /></label>
+        <label class="field-label"><span>Inspection date</span><input name="inspectionDate" type="date" value="${escapeHtml(item.inspectionDate || '')}" /></label>
+        <label class="field-label"><span>Owner phone</span><input name="ownerPhone" value="${escapeHtml(item.ownerPhone || '')}" /></label>
+        <label class="field-label"><span>Owner email</span><input name="ownerEmail" type="email" value="${escapeHtml(item.ownerEmail || '')}" /></label>
+        <label class="field-label"><span>Insurance carrier</span><input name="insuranceCarrier" value="${escapeHtml(item.insuranceCarrier || '')}" /></label>
+        <label class="field-label"><span>Storm / loss date</span><input name="stormLossDate" type="date" value="${escapeHtml(item.stormLossDate || '')}" /></label>
+        <label class="field-label"><span>Claim number</span><input name="claimNumber" value="${escapeHtml(item.claimNumber || '')}" /></label>
+        <label class="field-label"><span>Policy number</span><input name="policyNumber" value="${escapeHtml(item.policyNumber || '')}" /></label>
+        <label class="field-label"><span>MCR representative</span><input name="representativeName" value="${escapeHtml(item.representativeName || '')}" /></label>
+        <label class="field-label"><span>MHIC license</span><input name="representativeLicense" value="${escapeHtml(item.representativeLicense || '')}" /></label>
+        <label class="field-label"><span>Representative phone</span><input name="representativePhone" value="${escapeHtml(item.representativePhone || '')}" /></label>
+        <label class="field-label"><span>Representative email</span><input name="representativeEmail" type="email" value="${escapeHtml(item.representativeEmail || '')}" /></label>
+        <label class="field-label full-width-field"><span>Damage locations / notes</span><textarea name="damageLocationNotes" rows="3">${escapeHtml(item.damageLocationNotes || '')}</textarea></label>
+      </form>
+      <div class="mcr-estimate-section">
+        <h3>Roof slopes</h3>
+        <label><input type="checkbox" form="contingency-form" name="slopeFront" ${checked(item.slopeFront)} /> Front</label>
+        <label><input type="checkbox" form="contingency-form" name="slopeRear" ${checked(item.slopeRear)} /> Rear</label>
+        <label><input type="checkbox" form="contingency-form" name="slopeLeft" ${checked(item.slopeLeft)} /> Left</label>
+        <label><input type="checkbox" form="contingency-form" name="slopeRight" ${checked(item.slopeRight)} /> Right</label>
+        <label><input type="checkbox" form="contingency-form" name="slopeAll" ${checked(item.slopeAll)} /> All slopes</label>
+      </div>
+      <div class="mcr-estimate-section">
+        <h3>Damaged areas</h3>
+        <label><input type="checkbox" form="contingency-form" name="areaMainRoof" ${checked(item.areaMainRoof)} /> Main roof</label>
+        <label><input type="checkbox" form="contingency-form" name="areaGarage" ${checked(item.areaGarage)} /> Garage</label>
+        <label><input type="checkbox" form="contingency-form" name="areaAddition" ${checked(item.areaAddition)} /> Addition</label>
+        <label><input type="checkbox" form="contingency-form" name="areaShed" ${checked(item.areaShed)} /> Shed</label>
+        <label><input type="checkbox" form="contingency-form" name="areaInterior" ${checked(item.areaInterior)} /> Interior leak</label>
+      </div>
+    </div>
+  `;
+  root.hidden = false;
+  root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function saveContingency(id) {
+  const form = document.getElementById('contingency-form');
+  if (!form) return;
+  const payload = Object.fromEntries(new FormData(form).entries());
+  ['slopeFront','slopeRear','slopeLeft','slopeRight','slopeAll','areaMainRoof','areaGarage','areaAddition','areaShed','areaInterior'].forEach((name) => {
+    payload[name] = form.elements[name]?.checked || false;
+  });
+  const response = await fetch(`/api/contingencies/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  if (!response.ok) throw new Error('Failed to save contingency');
+  await loadDashboard();
+}
+
+function printContingency(id) {
+  window.open(`/api/contingencies/${id}/pdf`, '_blank');
+}
+
 function sendEstimateToCustomer(estimate) {
+
   const subject = encodeURIComponent(`Estimate: ${estimate.project}`);
   const body = encodeURIComponent(`Hello ${estimate.customer},\n\nYour estimate for ${estimate.project} totals ${money.format(estimate.total || 0)}. I have attached the estimate PDF.\n\nThank you.`);
   const recipient = encodeURIComponent(estimate.email || '');
@@ -819,12 +959,13 @@ function renderReportBreakdown(title, groups, type) {
 
 async function loadDashboard() {
   try {
-    const [overview, leads, jobs, estimates, contracts, users] = await Promise.all([
+    const [overview, leads, jobs, estimates, contracts, contingencies, users] = await Promise.all([
       fetchJson('/api/overview'),
       fetchJson('/api/leads'),
       fetchJson('/api/jobs'),
       fetchJson('/api/estimates'),
       fetchJson('/api/contracts'),
+      fetchJson('/api/contingencies'),
       fetchJson('/api/users')
     ]);
 
@@ -838,6 +979,7 @@ async function loadDashboard() {
     renderJobs(jobs, 'job-list-full');
     renderEstimates(estimates, 'estimate-list-full');
     renderContracts(contracts);
+    renderContingencies(contingencies);
     const report = await fetchJson('/api/reports');
     renderReports(report);
     applyPermissions(currentRole);
@@ -1140,6 +1282,7 @@ const titles = {
   jobs: 'Job tracking',
   estimates: 'Estimate center',
   contracts: 'Contract center',
+  contingencies: 'Insurance contingency forms',
   customers: 'Customer directory',
   reports: 'Reporting dashboard'
 };
@@ -1278,6 +1421,35 @@ async function sendContractForSignature(contractId) {
   await loadDashboard();
   alert(`Contract sent for signature to ${data.signerEmail || signerEmail}`);
 }
+
+document.getElementById('new-contingency')?.addEventListener('click', () => createContingency().catch((error) => alert(error.message)));
+document.getElementById('contingency-search')?.addEventListener('input', applyContingencyFilters);
+document.getElementById('contingency-status-filter')?.addEventListener('change', applyContingencyFilters);
+document.getElementById('clear-contingency-filters')?.addEventListener('click', clearContingencyFilters);
+document.getElementById('contingencies-list')?.addEventListener('click', async (event) => {
+  const viewButton = event.target.closest('.view-contingency');
+  if (viewButton) viewContingency(viewButton.dataset.id);
+  const printButton = event.target.closest('.print-contingency');
+  if (printButton) printContingency(printButton.dataset.id);
+  const deleteButton = event.target.closest('.delete-contingency');
+  if (deleteButton && window.confirm('Delete this contingency?')) {
+    const response = await fetch(`/api/contingencies/${deleteButton.dataset.id}`, { method: 'DELETE' });
+    if (response.ok) await loadDashboard();
+  }
+});
+document.getElementById('contingency-detail')?.addEventListener('click', async (event) => {
+  const saveButton = event.target.closest('.save-contingency');
+  if (saveButton) {
+    try {
+      await saveContingency(saveButton.dataset.id);
+      alert('Contingency saved');
+    } catch (error) {
+      alert(error.message);
+    }
+  }
+  const printButton = event.target.closest('.print-contingency-detail');
+  if (printButton) printContingency(printButton.dataset.id);
+});
 
 document.getElementById('contracts-list')?.addEventListener('click', async (event) => {
   const viewButton = event.target.closest('.view-contract');

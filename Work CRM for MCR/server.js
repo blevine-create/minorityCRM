@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
+const { PDFDocument: PdfLibDocument } = require('pdf-lib');
 const PDFDocument = require('pdfkit');
 const jwt = require('jsonwebtoken');
 
@@ -12,6 +13,7 @@ const defaultState = {
   jobs: [],
   estimates: [],
   contracts: [],
+  contingencies: [],
   customers: [],
   auditLog: []
 };
@@ -115,6 +117,7 @@ function loadState(filePath) {
       jobs: Array.isArray(parsed.jobs) ? parsed.jobs : defaultState.jobs,
       estimates: Array.isArray(parsed.estimates) ? parsed.estimates : defaultState.estimates,
       contracts: Array.isArray(parsed.contracts) ? parsed.contracts : defaultState.contracts,
+      contingencies: Array.isArray(parsed.contingencies) ? parsed.contingencies : defaultState.contingencies,
       customers: Array.isArray(parsed.customers) ? parsed.customers : defaultState.customers,
       auditLog: Array.isArray(parsed.auditLog) ? parsed.auditLog : defaultState.auditLog
     };
@@ -923,6 +926,149 @@ function createApp(options = {}) {
       }
       return res.status(500).json({ error: error.message || 'Unable to send contract through DocuSign.' });
     }
+  });
+
+  app.get('/api/contingencies', async (req, res) => {
+    res.json(state.contingencies);
+  });
+
+  app.post('/api/contingencies', async (req, res) => {
+    const payload = req.body || {};
+    const contingency = {
+      id: Date.now(),
+      createdAt: new Date().toISOString(),
+      status: payload.status || 'Draft',
+      ownerNames: payload.ownerNames || '',
+      agreementDate: payload.agreementDate || '',
+      propertyAddress: payload.propertyAddress || '',
+      city: payload.city || '',
+      state: payload.state || '',
+      zip: payload.zip || '',
+      inspectionDate: payload.inspectionDate || '',
+      ownerPhone: payload.ownerPhone || '',
+      ownerEmail: payload.ownerEmail || '',
+      insuranceCarrier: payload.insuranceCarrier || '',
+      stormLossDate: payload.stormLossDate || '',
+      claimNumber: payload.claimNumber || '',
+      policyNumber: payload.policyNumber || '',
+      representativeName: payload.representativeName || '',
+      representativeLicense: payload.representativeLicense || '',
+      representativePhone: payload.representativePhone || '',
+      representativeEmail: payload.representativeEmail || '',
+      slopeFront: !!payload.slopeFront,
+      slopeRear: !!payload.slopeRear,
+      slopeLeft: !!payload.slopeLeft,
+      slopeRight: !!payload.slopeRight,
+      slopeAll: !!payload.slopeAll,
+      areaMainRoof: !!payload.areaMainRoof,
+      areaGarage: !!payload.areaGarage,
+      areaAddition: !!payload.areaAddition,
+      areaShed: !!payload.areaShed,
+      areaInterior: !!payload.areaInterior,
+      damageLocationNotes: payload.damageLocationNotes || '',
+      owner1Signature: payload.owner1Signature || '',
+      owner1SignatureDate: payload.owner1SignatureDate || '',
+      owner2Signature: payload.owner2Signature || '',
+      owner2SignatureDate: payload.owner2SignatureDate || '',
+      representativeSignature: payload.representativeSignature || '',
+      representativeSignatureDate: payload.representativeSignatureDate || '',
+      sourceEstimateId: payload.sourceEstimateId || '',
+      sourceLeadId: payload.sourceLeadId || ''
+    };
+
+    state.contingencies.unshift(contingency);
+    addAuditEvent(state, req.user, 'created', 'contingency', contingency);
+    await storage.save();
+    res.status(201).json(contingency);
+  });
+
+  app.put('/api/contingencies/:id', async (req, res) => {
+    const contingency = state.contingencies.find((item) => String(item.id) === req.params.id);
+    if (!contingency) return res.status(404).json({ error: 'Contingency not found' });
+    Object.assign(contingency, req.body, { id: contingency.id, createdAt: contingency.createdAt, updatedAt: new Date().toISOString() });
+    addAuditEvent(state, req.user, 'updated', 'contingency', contingency);
+    await storage.save();
+    res.json(contingency);
+  });
+
+  app.get('/api/contingencies/:id/pdf', async (req, res) => {
+    const contingency = state.contingencies.find((item) => String(item.id) === req.params.id);
+    if (!contingency) return res.status(404).json({ error: 'Contingency not found' });
+
+    try {
+      const templatePath = path.join(__dirname, 'public', 'MCR_Insurance_Roofing_Contingency_Form.pdf');
+      const templateBytes = fs.readFileSync(templatePath);
+      const pdf = await PdfLibDocument.load(templateBytes);
+      const form = pdf.getForm();
+
+      const textFields = {
+        owner_names: contingency.ownerNames,
+        agreement_date: contingency.agreementDate,
+        property_address: contingency.propertyAddress,
+        city: contingency.city,
+        state: contingency.state,
+        zip: contingency.zip,
+        inspection_date: contingency.inspectionDate,
+        owner_phone: contingency.ownerPhone,
+        owner_email: contingency.ownerEmail,
+        insurance_carrier: contingency.insuranceCarrier,
+        storm_loss_date: contingency.stormLossDate,
+        claim_number: contingency.claimNumber,
+        policy_number: contingency.policyNumber,
+        representative_name: contingency.representativeName,
+        representative_license: contingency.representativeLicense,
+        representative_phone: contingency.representativePhone,
+        representative_email: contingency.representativeEmail,
+        damage_location_notes: contingency.damageLocationNotes,
+        signature_date_1: contingency.owner1SignatureDate,
+        signature_date_2: contingency.owner2SignatureDate,
+        signature_date_3: contingency.representativeSignatureDate
+      };
+
+      Object.entries(textFields).forEach(([name, value]) => {
+        try {
+          const field = form.getTextField(name);
+          field.setText(String(value || ''));
+        } catch (_) {}
+      });
+
+      const checkboxFields = {
+        slope_front: contingency.slopeFront,
+        slope_rear: contingency.slopeRear,
+        slope_left: contingency.slopeLeft,
+        slope_right: contingency.slopeRight,
+        slope_all: contingency.slopeAll,
+        area_main_roof: contingency.areaMainRoof,
+        area_garage: contingency.areaGarage,
+        area_addition: contingency.areaAddition,
+        area_shed: contingency.areaShed,
+        area_interior: contingency.areaInterior
+      };
+
+      Object.entries(checkboxFields).forEach(([name, checked]) => {
+        try {
+          const field = form.getCheckBox(name);
+          if (checked) field.check(); else field.uncheck();
+        } catch (_) {}
+      });
+
+      form.flatten();
+      const filledBytes = await pdf.save();
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `inline; filename="${contingency.ownerNames || 'contingency'}-contingency.pdf"`);
+      res.send(Buffer.from(filledBytes));
+    } catch (error) {
+      res.status(500).json({ error: error.message || 'Unable to generate contingency PDF' });
+    }
+  });
+
+  app.delete('/api/contingencies/:id', async (req, res) => {
+    const index = state.contingencies.findIndex((item) => String(item.id) === req.params.id);
+    if (index === -1) return res.status(404).json({ error: 'Contingency not found' });
+    const [contingency] = state.contingencies.splice(index, 1);
+    addAuditEvent(state, req.user, 'deleted', 'contingency', contingency);
+    await storage.save();
+    res.json({ deleted: true, id: contingency.id });
   });
 
   app.delete('/api/contracts/:id', async (req, res) => {
